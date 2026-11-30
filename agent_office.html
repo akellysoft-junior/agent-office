@@ -4259,9 +4259,9 @@ function bigOfficeProps(L, now){
     wallQuad(x0, y0 + 95, x0, y0 + 105, 9, 21, "#f6d6c8");
     wallQuad(x0, y0 + 97, x0, y0 + 103, 14, 19, "#7fb2ea");
   }});
-  // 북쪽 벽(두 번째 창문 오른쪽 빈 벽): 검은 판 LED 시계 — 흰 세그먼트로 시:분 크게, 구분선 오른쪽에 요일·날짜. 쌍점은 1초마다 흐려졌다 밝아짐
+  // 북쪽 벽(두 번째 창문 오른쪽 빈 벽): 하얀 몸체에 검은 화면 LED 시계 — 흰 세그먼트로 시:분 크게, 위에 작은 날짜. 쌍점은 1초마다 흐려졌다 밝아짐
   out.push({z: -1e6, fn:() => {
-    const t = new Date(), on = reduceMotion || t.getSeconds() % 2 === 0, cx = x0 + 160, fy = y0 + 1.6, LED = "#f4f1ea";
+    const t = new Date(), on = reduceMotion || t.getSeconds() % 2 === 0, cx = x0 + 160, fy = y0 + 3.6, LED = "#f4f1ea";
     const pt = (u, v, z0) => gpt(u + (v - z0) * 0.1, fy, v);                                    // 살짝 기운 숫자
     const seg = (u1, v1, u2, v2, th, z0) => { const h = th / 2, P = (u, v) => pt(u, v, z0);       // 양 끝이 뾰족한 선 하나
       return v1 === v2 ? [P(u1, v1), P(u1 + h, v1 + h), P(u2 - h, v1 + h), P(u2, v1), P(u2 - h, v1 - h), P(u1 + h, v1 - h)]
@@ -4276,19 +4276,18 @@ function bigOfficeProps(L, now){
       });
       ctx.globalAlpha = 1;
     };
-    const L0 = cx - 19, R0 = cx + 20, Z0 = 9.5, Z1 = 19.5;
-    isoBox(L0, y0, R0 - L0, 1.6, Z0, Z1 - Z0, "#3a3a40", "#1d1d21", "#2a2a2f");                 // 판 (두께 조금)
-    const hm = String(t.getHours()).padStart(2, "0") + String(t.getMinutes()).padStart(2, "0"), a = L0 + 2.2, z = 11.2;
-    [a, a + 5.6, a + 13, a + 18.6].forEach((x, i) => digit(x, z, 4.2, 6.6, 1.05, hm[i]));
+    const L0 = cx - 18, R0 = cx + 18, Z0 = 10, Z1 = 23, sy = y0 + 3.6, E = 1.4, C = 1;            // 하얀 몸체 (벽에서 튀어나온 상자)
+    isoBox(L0, y0, R0 - L0, 3.6, Z0, Z1 - Z0, P.paper, P.paper, P.side);
+    isoBox(R0 - 9, y0 + 0.8, 4, 2, Z1, 0.9, "#26262b", "#1d1d21", "#141417");                    // 위쪽 버튼
+    shape([[L0 + E + C, Z0 + E], [R0 - E - C, Z0 + E], [R0 - E, Z0 + E + C], [R0 - E, Z1 - E - C],      // 검은 화면 (모서리 깎음)
+           [R0 - E - C, Z1 - E], [L0 + E + C, Z1 - E], [L0 + E, Z1 - E - C], [L0 + E, Z0 + E + C]].map(([u, v]) => gpt(u, sy, v)), "#141416");
+    const hm = String(t.getHours()).padStart(2, "0") + String(t.getMinutes()).padStart(2, "0"), a = cx - 13.6, z = 11.6;
+    [a, a + 6.4, a + 15.2, a + 21.6].forEach((x, i) => digit(x, z, 4.8, 6.2, 1.1, hm[i]));
     ctx.globalAlpha = on ? 1 : 0.3;
-    for (const v of [z + 1.6, z + 4.3]) shape([pt(a + 10.6, v, z), pt(a + 11.6, v, z), pt(a + 11.6, v + 1, z), pt(a + 10.6, v + 1, z)], LED, true);
-    ctx.globalAlpha = 0.45; shape([gpt(R0 - 10.9, fy, 11), gpt(R0 - 10.6, fy, 11), gpt(R0 - 10.6, fy, 18), gpt(R0 - 10.9, fy, 18)], LED, true);   // 구분선
-    ctx.globalAlpha = 0.8; ctx.fillStyle = LED; ctx.font = "2.6px 'IBM Plex Mono', monospace";
-    wallText(["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][t.getDay()], R0 - 5.6, fy, 16.6);
+    for (const v of [z + 1.3, z + 4]) shape([pt(cx - 0.6, v, z), pt(cx + 0.5, v, z), pt(cx + 0.5, v + 1, z), pt(cx - 0.6, v + 1, z)], LED, true);
+    ctx.globalAlpha = 0.85; ctx.fillStyle = LED; ctx.font = "500 2.3px 'IBM Plex Mono', monospace";   // 위쪽 작은 날짜
+    wallText(t.getDate() + " " + ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][t.getMonth()], cx, sy, 21);
     ctx.globalAlpha = 1;
-    const md = String(t.getMonth() + 1).padStart(2, "0") + String(t.getDate()).padStart(2, "0");
-    [R0 - 9.8, R0 - 8, R0 - 4.6, R0 - 2.8].forEach((x, i) => digit(x, 11.6, 1.3, 2.8, 0.42, md[i]));
-    shape([pt(R0 - 6.2, 11.6, 11.6), pt(R0 - 5.8, 11.6, 11.6), pt(R0 - 5.2, 14.4, 11.6), pt(R0 - 5.6, 14.4, 11.6)], LED, true);   // 날짜 사이 /
   }});
   // 통로 옆: 정수기
   out.push({z: ax - 8 + y0 + 12, fn:() => {

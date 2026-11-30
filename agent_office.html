@@ -4259,7 +4259,7 @@ function bigOfficeProps(L, now){
     wallQuad(x0, y0 + 95, x0, y0 + 105, 9, 21, "#f6d6c8");
     wallQuad(x0, y0 + 97, x0, y0 + 103, 14, 19, "#7fb2ea");
   }});
-  // 북쪽 벽(두 번째 창문 오른쪽 빈 벽): 하얀 몸체에 검은 화면 LED 시계 — 흰 세그먼트로 시:분 크게, 위에 작은 날짜. 쌍점은 1초마다 흐려졌다 밝아짐
+  // 북쪽 벽(두 번째 창문 오른쪽 빈 벽): 하얀 몸체에 검은 화면 LED 시계 — 흰 세그먼트로 시:분 크게. 쌍점은 1초마다 흐려졌다 밝아짐
   out.push({z: -1e6, fn:() => {
     const t = new Date(), on = reduceMotion || t.getSeconds() % 2 === 0, cx = x0 + 160, fy = y0 + 3.6, LED = "#f4f1ea";
     const pt = (u, v, z0) => gpt(u + (v - z0) * 0.1, fy, v);                                    // 살짝 기운 숫자
@@ -4281,12 +4281,11 @@ function bigOfficeProps(L, now){
     isoBox(R0 - 9, y0 + 0.8, 4, 2, Z1, 0.9, "#26262b", "#1d1d21", "#141417");                    // 위쪽 버튼
     shape([[L0 + E + C, Z0 + E], [R0 - E - C, Z0 + E], [R0 - E, Z0 + E + C], [R0 - E, Z1 - E - C],      // 검은 화면 (모서리 깎음)
            [R0 - E - C, Z1 - E], [L0 + E + C, Z1 - E], [L0 + E, Z1 - E - C], [L0 + E, Z0 + E + C]].map(([u, v]) => gpt(u, sy, v)), "#141416");
-    const hm = String(t.getHours()).padStart(2, "0") + String(t.getMinutes()).padStart(2, "0"), a = cx - 13.6, z = 11.6;
-    [a, a + 6.4, a + 15.2, a + 21.6].forEach((x, i) => digit(x, z, 4.8, 6.2, 1.1, hm[i]));
+    const hm = String(t.getHours()).padStart(2, "0") + String(t.getMinutes()).padStart(2, "0"), W = 4.6, H = 7;
+    const a = cx - 12.35, z = (Z0 + Z1) / 2 - H / 2;                                              // 화면 가운데 (기울기 0.7 까지 셈)
+    [a, a + 6, a + 13.4, a + 19.4].forEach((x, i) => digit(x, z, W, H, 1.1, hm[i]));
     ctx.globalAlpha = on ? 1 : 0.3;
-    for (const v of [z + 1.3, z + 4]) shape([pt(cx - 0.6, v, z), pt(cx + 0.5, v, z), pt(cx + 0.5, v + 1, z), pt(cx - 0.6, v + 1, z)], LED, true);
-    ctx.globalAlpha = 0.85; ctx.fillStyle = LED; ctx.font = "500 2.3px 'IBM Plex Mono', monospace";   // 위쪽 작은 날짜
-    wallText(t.getDate() + " " + ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][t.getMonth()], cx, sy, 21);
+    for (const v of [z + 1.6, z + 4.4]) shape([pt(a + 11.2, v, z), pt(a + 12.2, v, z), pt(a + 12.2, v + 1, z), pt(a + 11.2, v + 1, z)], LED, true);
     ctx.globalAlpha = 1;
   }});
   // 통로 옆: 정수기

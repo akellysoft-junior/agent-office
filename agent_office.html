@@ -1395,7 +1395,9 @@ function wallText(text, wx, wy, z, align = "center"){
 }
 
 /* ───────── 낮/밤 사이클 ─────────
-   실제 PC 시각 → [낮, 노을, 밤] 가중치 → 종이·잉크 팔레트를 섞어서 서서히 전환 */
+   실제 PC 시각 → [낮, 노을, 밤, 저녁] 가중치 → 팔레트를 섞어서 서서히 전환.
+   노을(밝음)에서 밤(어두움)으로 바로 섞으면 중간에 종이·잉크가 둘 다 회색이 돼서, 사이에 저녁(푸른 보랏빛)을 두고
+   잉크는 섞지 않고 종이 밝기를 보고 어두운 잉크↔밝은 잉크를 고름 */
 const hex2rgb = h => { const n = parseInt(h.slice(1),16); return [n>>16, (n>>8)&255, n&255]; };
 const PAL = {
   day:  {paper:"#fffdf8", side:"#f4ede2", floor:"#fffaf2", plate:"#fcf7ee", ink:"#2d2520",
@@ -1407,14 +1409,19 @@ const PAL = {
   night:{paper:"#2e2b3a", side:"#25222f", floor:"#2a2735", plate:"#272432", ink:"#efe6da",
          glass:"#161a33", glass2:"#1d2244", bg:"#1b1924", beam:"#9ad0ff", sun:"#fff2c0",
          beamA:.10, lamp:1, vig:.28},
+  eve:  {paper:"#5d5474", side:"#4d4563", floor:"#554d6c", plate:"#504867", ink:"#f4ebf0",
+         glass:"#39407a", glass2:"#5c5193", bg:"#3e3754", beam:"#c9a6ff", sun:"#ffb08a",
+         beamA:.18, lamp:.8, vig:.2},
 };
 for (const k in PAL) for (const c in PAL[k])
   if (typeof PAL[k][c] === "string") PAL[k][c] = hex2rgb(PAL[k][c]);
 /* 자동: 그날 실제 해 뜨고 지는 시각에 맞춤 (겨울엔 일찍 노을).
    위치는 밖으로 묻지 않고 PC의 시간대로 짐작 (서울·도쿄·뉴욕 같은 대표 도시), ?sun=위도,경도 로 직접 정할 수 있음.
-   노을은 해 지기 1시간 15분 전부터 짙어져 해 질 때 가장 붉고, 1시간 뒤 밤. 아침은 해 뜨기 1시간 전 → 해 뜰 때 노을 → 1시간 뒤 낮 */
-const TOD_FIXED = [[0,[0,0,1]],[5,[0,0,1]],[6.5,[0,1,0]],[8,[1,0,0]],
-                   [16.5,[1,0,0]],[18,[0,1,0]],[19.5,[0,0,1]],[24,[0,0,1]]];   // 해 시각을 못 구하면(백야·극야)
+   노을은 해 지기 1시간 15분 전부터 짙어져 해 질 때 가장 붉고, 35분 뒤 저녁, 1시간 10분 뒤 밤.
+   아침은 해 뜨기 1시간 10분 전 밤 → 35분 전 저녁 → 해 뜰 때 노을 → 1시간 뒤 낮 */
+const TW_N = [0,0,1,0], TW_E = [0,0,0,1], TW_D = [0,1,0,0], TW_Y = [1,0,0,0];
+const TOD_FIXED = [[0,TW_N],[5,TW_N],[5.8,TW_E],[6.5,TW_D],[8,TW_Y],
+                   [16.5,TW_Y],[18,TW_D],[18.7,TW_E],[19.5,TW_N],[24,TW_N]];   // 해 시각을 못 구하면(백야·극야)
 const TZ_AT = {"Asia/Seoul":[37.57,126.98], "Asia/Pyongyang":[39.04,125.76], "Asia/Tokyo":[35.68,139.69],
   "Asia/Shanghai":[31.23,121.47], "Asia/Hong_Kong":[22.32,114.17], "Asia/Taipei":[25.03,121.57], "Asia/Singapore":[1.35,103.82],
   "Asia/Bangkok":[13.75,100.5], "Asia/Ho_Chi_Minh":[10.82,106.63], "Asia/Jakarta":[-6.2,106.85], "Asia/Manila":[14.6,120.98],
@@ -1448,8 +1455,8 @@ const todKeys = {day:"", keys:TOD_FIXED};
 function keysFor(d){
   const day = d.toDateString();
   if (todKeys.day === day) return todKeys.keys;
-  const t = sunTimes(d, SUN_AT[0], SUN_AT[1]), N = [0,0,1], D = [0,1,0], Y = [1,0,0];
-  let keys = t && [[0,N],[t[0]-1,N],[t[0],D],[t[0]+1,Y],[t[1]-1.25,Y],[t[1],D],[t[1]+1,N],[24,N]];
+  const t = sunTimes(d, SUN_AT[0], SUN_AT[1]), N = TW_N, E = TW_E, D = TW_D, Y = TW_Y;
+  let keys = t && [[0,N],[t[0]-7/6,N],[t[0]-7/12,E],[t[0],D],[t[0]+1,Y],[t[1]-1.25,Y],[t[1],D],[t[1]+7/12,E],[t[1]+7/6,N],[24,N]];
   if (!keys || keys.some((k, i) => i && !(k[0] > keys[i-1][0]))) keys = TOD_FIXED;   // 시각이 꼬이면(극지방 근처) 고정 시각
   Object.assign(todKeys, {day, keys});
   return keys;
@@ -1459,18 +1466,19 @@ function weightsAt(h, keys = TOD_FIXED){
     const [h0,w0] = keys[i-1], [h1,w1] = keys[i];
     if (h <= h1){ const t = (h-h0)/(h1-h0); return w0.map((v,j)=> v + (w1[j]-v)*t); }
   }
-  return [0,0,1];
+  return TW_N.slice();
 }
-const TOD_MODES = ["auto","day","dusk","night"];
-const TOD_LABEL = {auto:"자동", day:"낮", dusk:"노을", night:"밤"};
+const TOD_MODES = ["auto","day","dusk","eve","night"];
+const TOD_LABEL = {auto:"자동", day:"낮", dusk:"노을", eve:"저녁", night:"밤"};
 let todMode = "auto";
 try { const s = localStorage.getItem("ao.tod"); if (TOD_MODES.includes(s)) todMode = s; } catch {}
 if (TOD_MODES.includes(OPT.tod)) todMode = OPT.tod;
 let todW = null, TOD = {};
 function targetW(){
-  if (todMode === "day")   return [1,0,0];
-  if (todMode === "dusk")  return [0,1,0];
-  if (todMode === "night") return [0,0,1];
+  if (todMode === "day")   return TW_Y.slice();
+  if (todMode === "dusk")  return TW_D.slice();
+  if (todMode === "eve")   return TW_E.slice();
+  if (todMode === "night") return TW_N.slice();
   const d = new Date();
   return weightsAt(d.getHours() + d.getMinutes()/60, keysFor(d));
 }
@@ -1478,22 +1486,27 @@ function updateTOD(rdt){
   const t = targetW();
   if (!todW || reduceMotion) todW = t.slice();
   else { const k = Math.min(1, rdt*1.4); todW = todW.map((v,i)=> v + (t[i]-v)*k); }
-  const [a,b,c] = todW;
+  if (todW.length !== 4) todW = t.slice();
+  const [a,b,c,e] = todW, mix = key => [0,1,2].map(j => PAL.day[key][j]*a + PAL.dusk[key][j]*b + PAL.night[key][j]*c + PAL.eve[key][j]*e);
+  const rgb = v => `rgb(${v.map(Math.round).join(",")})`;
   for (const key in PAL.night){
-    const p = PAL.day[key], q = PAL.dusk[key], r = PAL.night[key];
-    TOD[key] = Array.isArray(r)
-      ? `rgb(${Math.round(p[0]*a+q[0]*b+r[0]*c)},${Math.round(p[1]*a+q[1]*b+r[1]*c)},${Math.round(p[2]*a+q[2]*b+r[2]*c)})`
-      : p*a + q*b + r*c;
+    const r = PAL.night[key];
+    TOD[key] = Array.isArray(r) ? rgb(mix(key)) : PAL.day[key]*a + PAL.dusk[key]*b + r*c + PAL.eve[key]*e;
   }
-  // 글자 칸(말풍선·이름표·생각 구름): 종이와 잉크를 그대로 섞으면 노을↔밤 사이(18~19시 반, 5~6시 반)에
-  // 둘 다 회색이 되어 글자가 안 보임 → 밝은 칸(낮·노을)과 어두운 칸(밤) 중 더 가까운 쪽 하나로
-  const lit = a + b, u = lit > 0 ? a / lit : 0, rgb = v => `rgb(${v.map(Math.round).join(",")})`;
-  const pick = key => c > lit ? rgb(PAL.night[key]) : rgb([0,1,2].map(j => PAL.day[key][j]*u + PAL.dusk[key][j]*(1-u)));
+  // 잉크: 밝은 쪽(낮·노을) 잉크와 어두운 쪽(저녁·밤) 잉크를 종이 밝기로 고름. 종이가 중간 밝기를 지날 때만 짧게 넘어감
+  const lit = a + b, dk = c + e, u = lit > 0 ? a / lit : 0, w = dk > 0 ? c / dk : 0;
+  const inkL = [0,1,2].map(j => PAL.day.ink[j]*u + PAL.dusk.ink[j]*(1-u)), inkD = [0,1,2].map(j => PAL.night.ink[j]*w + PAL.eve.ink[j]*(1-w));
+  const pp = mix("paper"), lum = (0.299*pp[0] + 0.587*pp[1] + 0.114*pp[2]) / 255;
+  const k = Math.min(1, Math.max(0, (0.62 - lum) / 0.08));            // 종이 밝기 0.62 → 0.54 사이에서 잉크가 넘어감
+  TOD.ink = rgb(inkL.map((v, j) => v + (inkD[j] - v) * k));
+  // 글자 칸(말풍선·이름표·생각 구름): 밝은 칸(낮·노을)과 어두운 칸(저녁·밤) 중 더 가까운 쪽 하나로
+  const pick = key => dk > lit ? rgb([0,1,2].map(j => PAL.night[key][j]*w + PAL.eve[key][j]*(1-w)))
+                               : rgb([0,1,2].map(j => PAL.day[key][j]*u + PAL.dusk[key][j]*(1-u)));
   TOD.tagPaper = pick("paper"); TOD.tagInk = pick("ink");
 }
 function currentPhase(){
-  const [a,b,c] = targetW();
-  return a >= b && a >= c ? "낮" : b >= c ? "노을" : "밤";
+  const w = targetW(), i = w.indexOf(Math.max(...w));
+  return ["낮", "노을", "밤", "저녁"][i];
 }
 updateTOD(0);
 
@@ -3826,7 +3839,7 @@ function poke(s){
   } else if (s.kind === "mon"){
     monFx.set(s.id, t);
   } else if (s.kind === "win"){
-    winFx.set(s.id, {t0:t, night:todW[2] > 0.4, dusk:todW[2] <= 0.4 && todW[1] > 0.4});
+    winFx.set(s.id, {t0:t, night:todW[2] + todW[3] > 0.4, dusk:todW[2] + todW[3] <= 0.4 && todW[1] > 0.4});
   }
   pokeTrack(s, t);
 }
@@ -4175,7 +4188,7 @@ function drawLot(i, now){
   for (const wx of [L.x+30, L.x+100]){                         // 북쪽 창문 (백그라운드 작업이 있으면 두 번째 창이 관제 모니터로)
     if (wx === L.x+100 && bgList.length){ drawMonitorWall(L, bgList, now); continue; }
     wallQuad(wx, L.y, wx+34, L.y, 8, 19, P.glass);
-    if (todW[2] > .05){ ctx.globalAlpha = todW[2]; ctx.fillStyle = "#ffe08a";
+    if (todW[2] + todW[3] > .05){ ctx.globalAlpha = todW[2] + todW[3] * 0.7; ctx.fillStyle = "#ffe08a";
       for (const [sx, sz] of [[8,16],[22,12]]) ctx.fillRect(isoX(wx+sx, L.y)-1, isoY(wx+sx, L.y, sz)-1, 2, 2);
       ctx.globalAlpha = 1; }
     windowFx("w" + wx + "," + L.y, wx, L.y);
@@ -4605,7 +4618,7 @@ function startDemo(){
 
 /* ───────── 방 ───────── */
 function drawRoom(now){
-  const P = TOD, [wDay, wDusk, wNight] = todW;
+  const P = TOD, [wDay, wDusk, wN, wEve] = todW, wNight = wN + wEve * 0.6;   // 저녁: 별·달은 조금 옅게
   // 바깥 보도 판 + 방 바닥 슬래브
   wallQuad(0,300, 480,300, GZ, 0, P.side);
   wallQuad(480,300, 480,0, GZ, 0, P.side);

@@ -1414,7 +1414,7 @@ const PAL = {
   night:{paper:"#2e2b3a", side:"#25222f", floor:"#2a2735", plate:"#272432", ink:"#efe6da",
          glass:"#161a33", glass2:"#1d2244", bg:"#1b1924", beam:"#9ad0ff", sun:"#fff2c0",
          beamA:.10, lamp:1, vig:.28},
-  eve:  {paper:"#5d5474", side:"#4d4563", floor:"#554d6c", plate:"#504867", ink:"#f4ebf0",
+  eve:  {paper:"#5d5474", side:"#4d4563", floor:"#554d6c", plate:"#504867", ink:"#cdc2db",
          glass:"#39407a", glass2:"#5c5193", bg:"#3e3754", beam:"#c9a6ff", sun:"#ffb08a",
          beamA:.18, lamp:.8, vig:.2},
 };
@@ -1505,8 +1505,10 @@ function updateTOD(rdt){
   const lit = a + b, dk = c + e, u = lit > 0 ? a / lit : 0, w = dk > 0 ? c / dk : 0;
   const inkL = [0,1,2].map(j => PAL.day.ink[j]*u + PAL.dusk.ink[j]*(1-u)), inkD = [0,1,2].map(j => PAL.night.ink[j]*w + PAL.eve.ink[j]*(1-w));
   const pp = mix("paper"), lum = (0.299*pp[0] + 0.587*pp[1] + 0.114*pp[2]) / 255;
-  // 잉크가 종이 색을 지나는 동안엔 선이 안 보여 화면이 번쩍이듯 흐려지므로, 양쪽 대비가 같아지는 밝기(0.58)에서 좁게(±0.015) 넘어감
-  const k = Math.min(1, Math.max(0, (0.595 - lum) / 0.03));
+  // 잉크가 종이 색을 지나는 동안엔 선이 안 보여 화면이 번쩍이듯 흐려지므로, 양쪽 대비가 같아지는 밝기에서 좁게(±0.015) 넘어감.
+  // 저녁 잉크는 흰색 대신 옅은 보라라서 어두운 선 → 밝은 선으로 바뀔 때 덜 튐 (밤으로 가면서 천천히 더 밝아짐)
+  const il = v => (0.299*v[0] + 0.587*v[1] + 0.114*v[2]) / 255, mid = (il(inkL) + il(inkD)) / 2;
+  const k = Math.min(1, Math.max(0, (mid + 0.015 - lum) / 0.03));
   TOD.ink = rgb(inkL.map((v, j) => v + (inkD[j] - v) * k));
   // 글자 칸(말풍선·이름표·생각 구름): 밝은 칸(낮·노을)과 어두운 칸(저녁·밤)을 선과 같은 순간에 같이 바꿈
   const side = (key, q) => q ? [0,1,2].map(j => PAL.night[key][j]*w + PAL.eve[key][j]*(1-w)) : [0,1,2].map(j => PAL.day[key][j]*u + PAL.dusk[key][j]*(1-u));

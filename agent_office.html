@@ -87,6 +87,7 @@ html:not(.dev) .dev-only{display:none !important}      /* 사용자 모드: 개�
 .optrow > b{min-width:70px; font-family:var(--font-display); font-weight:400}
 .optrow small{color:var(--muted)}
 .optrow button{font-size:13px; padding:4px 11px}
+.optrow input[type=range]{width:150px; padding:0; border:0; accent-color:var(--ink)}
 .optrow input{font:inherit; font-size:13px; padding:5px 9px; width:150px; border:1.5px solid var(--ink); border-radius:9px; background:var(--paper); color:var(--ink)}
 .seg{display:flex; gap:5px; flex-wrap:wrap}
 button{
@@ -496,6 +497,7 @@ html.embed .zoomctl button{width:30px; height:30px; font-size:15px}
     <div class="optrow"><b>계절</b><span class="seg" id="optSeason"><button type="button" data-v="">자동</button><button type="button" data-v="spring">봄</button><button type="button" data-v="summer">여름</button><button type="button" data-v="autumn">가을</button><button type="button" data-v="winter">겨울</button></span><small id="optSeasonNote"></small></div>
     <div class="optrow"><b>숨은 재미</b><button type="button" id="optFun"></button><small>화분·나무·창문·가로등·모니터를 누르면 바뀌는 것</small></div>
     <div class="optrow"><b>해 위치</b><input id="optSun" placeholder="위도,경도 (비우면 자동)" aria-label="해 위치 위도,경도" spellcheck="false" autocomplete="off"><button type="button" id="optSunApply">적용</button><small id="optSunNote"></small></div>
+    <div class="optrow"><b>노을→저녁</b><input type="range" id="optPeek" min="0" max="100" value="50" aria-label="노을과 저녁 사이 섞는 정도"><button type="button" id="optPeekPlay">▶ 30초 재생</button><button type="button" id="optPeekOff">끄기</button><small id="optPeekNote">움직이면 그 순간 색으로 보여요 (저장 안 됨)</small></div>
   </div>
 
   <div class="main">
@@ -1474,8 +1476,9 @@ const TOD_LABEL = {auto:"자동", day:"낮", dusk:"노을", eve:"저녁", night:
 let todMode = "auto";
 try { const s = localStorage.getItem("ao.tod"); if (TOD_MODES.includes(s)) todMode = s; } catch {}
 if (TOD_MODES.includes(OPT.tod)) todMode = OPT.tod;
-let todW = null, TOD = {};
+let todW = null, TOD = {}, todPeek = null;   // todPeek: 개발 모드 미리보기 (0 노을 ~ 1 저녁), null 이면 안 씀
 function targetW(){
+  if (todPeek != null) return [0, 1 - todPeek, 0, todPeek];
   if (todMode === "day")   return TW_Y.slice();
   if (todMode === "dusk")  return TW_D.slice();
   if (todMode === "eve")   return TW_E.slice();
@@ -6414,6 +6417,16 @@ $("#optSeason").addEventListener("click", e => {
   OPT.season = v || null; optSave("ao.season", v); optText();
 });
 $("#optFun").addEventListener("click", () => { OPT.fun = !OPT.fun; optSave("ao.fun", OPT.fun ? "" : "0"); optText(); });
+// 노을→저녁 미리보기: 슬라이더로 섞는 정도를 고르거나, 실제 자동 전환처럼 30초 동안 넘어가는 걸 재생
+const optPeek = $("#optPeek"); let peekRun = 0;
+function peekSet(v){ todPeek = v; optPeek.value = Math.round(v * 100); $("#optPeekNote").textContent = `노을 ${100 - optPeek.value}% · 저녁 ${optPeek.value}%`; }
+optPeek.addEventListener("input", () => { peekRun++; peekSet(optPeek.value / 100); });
+$("#optPeekPlay").addEventListener("click", () => {
+  const id = ++peekRun, t0 = performance.now();
+  const step = () => { if (id !== peekRun) return; const k = Math.min(1, (performance.now() - t0) / 30000); peekSet(k); if (k < 1) requestAnimationFrame(step); };
+  step();
+});
+$("#optPeekOff").addEventListener("click", () => { peekRun++; todPeek = null; $("#optPeekNote").textContent = "꺼짐: 원래 시간 설정대로"; });
 $("#optSunApply").addEventListener("click", () => {
   const v = $("#optSun").value.trim(), m = v.split(",").map(Number);
   if (v && !(m.length === 2 && m.every(Number.isFinite) && Math.abs(m[0]) <= 90 && Math.abs(m[1]) <= 180)){

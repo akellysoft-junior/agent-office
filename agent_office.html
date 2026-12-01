@@ -3783,6 +3783,14 @@ function seasonNow(){                 // ?season= / data-season 으로 고정, �
   const m = new Date().getMonth() + 1;
   return m >= 3 && m <= 5 ? "spring" : m <= 8 && m >= 6 ? "summer" : m >= 9 && m <= 11 ? "autumn" : "winter";
 }
+const BOOKS = [["꾹꾹이의 기술", "키보드 위에서 꾹꾹이를 하면 커밋이 됩니다. 가끔은요."],
+               ["낮잠 경영학", "3장. 햇빛 드는 자리는 먼저 차지한 자의 것이다."],
+               ["참치캔 따는 법", "소리만 들려도 달려온다. 이것이 동기부여다."],
+               ["상자 속 우주", "들어갈 수 있으면 들어간다. 그게 전부다."],
+               ["야옹 사전", "「냥」: 알겠다. 「냐아앙」: 지금 당장."],
+               ["버그 사냥 일지", "오늘도 한 마리 잡았다. 털이 좀 빠졌다."]];
+let shelfFx = null, bookSeq = Math.floor(Math.random() * BOOKS.length);   // 책장: 지금 빠져나온 책 {t0, at:[줄, 순번], i:문구, x, y}
+const SHELF_T = 6;                    // 빠져나와 펼쳐져 있다가 다시 꽂히기까지 (초)
 const lampSt = new Map(), monFx = new Map();   // 가로등 {off, flick, moth} / 쉬는 자리 모니터 화면보호기 시작 시각
 function lampLight(x, y){             // 가로등 밝기: 밤엔 TOD.lamp (끈 건 0), 낮에 누르면 잠깐 깜빡
   const st = lampSt.get("l" + x + "," + y);
@@ -3837,6 +3845,10 @@ function poke(s){
     const st = lampSt.get(s.id) || {}; lampSt.set(s.id, st);
     if (TOD.lamp > 0.2){ st.off = !st.off; if (!st.off) st.moth = t + 10; }   // 밤: 끄고 켜기, 다시 켜면 나방
     else st.flick = t;                                                     // 낮: 잠깐 깜빡
+  } else if (s.kind === "shelf"){                           // 누를 때마다 다른 책이 빠져나와 펼쳐짐
+    const at = s.books[bookSeq % s.books.length];
+    shelfFx = {t0:t, at, i:bookSeq % BOOKS.length, x:s.x, y:s.top};
+    bookSeq++;
   } else if (s.kind === "mon"){
     monFx.set(s.id, t);
   } else if (s.kind === "win"){
@@ -3853,6 +3865,7 @@ function pokeTrack(s, t){
   }
 }
 function drawFunFx(now){             // 물방울·떨어지는 잎·날아가는 새 (그림 좌표)
+  if (shelfFx) drawBookCard(now);
   for (let i = funFx.length - 1; i >= 0; i--){
     const f = funFx[i], a = now - f.t0;
     if (a < 0) continue;
@@ -3886,6 +3899,33 @@ function drawFunFx(now){             // 물방울·떨어지는 잎·날아가�
       ctx.globalAlpha = 1;
     }
   }
+}
+function drawBookCard(now){           // 책장에서 빠져나온 책: 책장 위에 펼친 책 모양으로 제목 + 한 줄
+  const a = now - shelfFx.t0;
+  if (a >= SHELF_T){ shelfFx = null; return; }
+  const k = reduceMotion ? 1 : Math.min(1, Math.max(0, (a - 0.25) / 0.25), (SHELF_T - 0.3 - a) / 0.3);
+  if (k <= 0) return;
+  const [title, body] = BOOKS[shelfFx.i], pw = 34, gap = 1, x = shelfFx.x, by = shelfFx.y - 4 - (1 - k) * 4;
+  ctx.font = "4.2px 'Jua', sans-serif";
+  const lines = [], words = body.split(" ");                // 오른쪽 면 폭에 맞춰 줄바꿈
+  for (const w of words){ const L = lines.length ? lines[lines.length - 1] + " " + w : w;
+    if (lines.length && ctx.measureText(L).width <= pw - 6) lines[lines.length - 1] = L; else lines.push(w); }
+  const ph = Math.max(22, lines.length * 5.6 + 8), ty = by - ph;
+  ctx.save(); ctx.globalAlpha = k; ctx.strokeStyle = TOD.ink; ctx.lineWidth = LW;
+  ctx.fillStyle = "#b9875a";                                 // 표지 (펼친 면 뒤로 살짝)
+  ctx.beginPath(); ctx.roundRect(x - pw - gap - 1.5, ty - 1, (pw + gap) * 2 + 3, ph + 2.5, 2); ctx.fill(); ctx.stroke();
+  for (const sx of [x - pw - gap / 2, x + gap / 2]){         // 양쪽 면
+    ctx.fillStyle = "#fffaf0"; ctx.beginPath(); ctx.roundRect(sx, ty, pw, ph, 1.2); ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = "#1f1d1b"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = "5.2px 'Jua', sans-serif";
+  const tw = ctx.measureText(`『${title}』`).width; if (tw > pw - 4) ctx.font = `${5.2 * (pw - 4) / tw}px 'Jua', sans-serif`;   // 긴 제목은 면 안에 맞게 줄임
+  ctx.fillText(`『${title}』`, x - pw / 2 - gap / 2, ty + ph / 2 - 1.5);
+  ctx.fillStyle = "#e5534b"; ctx.beginPath(); ctx.arc(x - pw / 2 - gap / 2, ty + ph / 2 + 4.5, 0.9, 0, 7); ctx.fill();   // 제목 밑 작은 점
+  ctx.fillStyle = "#3a3430"; ctx.font = "4.2px 'Jua', sans-serif"; ctx.textAlign = "left";
+  const y0 = ty + ph / 2 - (lines.length - 1) * 2.8;
+  lines.forEach((l, i) => ctx.fillText(l, x + gap / 2 + 3, y0 + i * 5.6));
+  ctx.textAlign = "left"; ctx.restore();
 }
 function treeSway(id){
   const t0 = treeShake.get(id);
@@ -4249,6 +4289,9 @@ function bigOfficeProps(L, now){
     const bx = x0 + 1, by = y0 + 114, bd = 30, H = 26, fx = bx + 8, E = 1.6;
     isoBox(bx, by, 8, bd, 0, H, P.paper, P.paper, P.side);
     const cols = ["#e5534b", "#7fb2ea", "#f0c96b", "#8fbf9a", "#c79bff", "#f2a54e"];
+    const fxa = shelfFx && funNow - shelfFx.t0 < SHELF_T ? funNow - shelfFx.t0 : -1, books = [];
+    const pull = fxa < 0 ? 0 : reduceMotion ? 5 : 5 * Math.min(1, fxa / 0.3, (SHELF_T - fxa) / 0.4);   // 앞으로 빠져나온 길이
+    const late = [];
     const ROWS = [[E, [3, 2.4, 3.2, 0, 2.6, 2.2, 3, 2.4]], [9.6, [2.4, 3, 2.6, 3.4, 2.2, 0, 0, 3]], [17.6, [2.8, 2.2, 0, 3, 2.6, 3.2, 2.4, 0]]];
     ROWS.forEach(([z, ws], r) => {
       const top = r < 2 ? ROWS[r + 1][0] - 1 : H - E;
@@ -4259,6 +4302,8 @@ function bigOfficeProps(L, now){
         if (yy + ww > by + bd - E - 0.4) break;
         if (w){
           const h = Math.min(top - z - 1, 4.6 + ((k * 5 + r * 3) % 3) * 0.7), c = cols[(k + r * 2) % cols.length];
+          books.push([r, k]);
+          if (pull && shelfFx.at[0] === r && shelfFx.at[1] === k){ late.push([yy, w, z, h, c]); yy += ww + 0.2; k++; continue; }
           if (r === 1 && k === 4) shape([gpt(fx, yy, z), gpt(fx, yy + w, z), gpt(fx, yy + w + 2, z + h - 0.3), gpt(fx, yy + 2, z + h - 0.3)], c);   // 기대 선 책
           else wallQuad(fx, yy, fx, yy + w, z, z + h, c);
         }
@@ -4266,6 +4311,9 @@ function bigOfficeProps(L, now){
       }
       if (r < 2) wallQuad(fx, by + E, fx, by + bd - E, top, ROWS[r + 1][0], P.paper);   // 선반 판
     });
+    for (const [yy, w, z, h, c] of late) isoBox(fx - 1, yy, 1 + pull, w, z, h, mixHex(c, "#ffffff", 0.3), mixHex(c, "#000000", 0.15), c);   // 빠져나온 책
+    const mid = gpt(fx, by + bd / 2, H / 2), top = gpt(fx, by + bd / 2, H + 3);
+    pokeSpot("shelf", "shelf", mid[0], mid[1], 16, {books: books.filter(([r, k]) => !(r === 1 && k === 4)), top: top[1]});
     isoBox(bx + 2, by + 20, 4, 4, H, 3, "#f6d6c8", "#f6d6c8", "#ecc3b2");           // 위에 작은 상자
   }});
   // 서쪽 벽: 포스터 (화이트보드와 책장 사이)
@@ -4273,9 +4321,9 @@ function bigOfficeProps(L, now){
     wallQuad(x0, y0 + 95, x0, y0 + 105, 9, 21, "#f6d6c8");
     wallQuad(x0, y0 + 97, x0, y0 + 103, 14, 19, "#7fb2ea");
   }});
-  // 북쪽 벽(두 번째 창문 오른쪽 빈 벽): 하얀 몸체에 검은 화면 LED 시계 — 흰 세그먼트로 시:분 크게. 쌍점은 1초마다 흐려졌다 밝아짐
+  // 북쪽 벽(두 번째 창문 오른쪽 빈 벽): 검은 판 LED 시계 — 흰 세그먼트로 시:분 크게, 구분선 오른쪽에 요일·날짜. 쌍점은 1초마다 흐려졌다 밝아짐
   out.push({z: -1e6, fn:() => {
-    const t = new Date(), on = reduceMotion || t.getSeconds() % 2 === 0, cx = x0 + 160, fy = y0 + 3.6, LED = "#f4f1ea";
+    const t = new Date(), on = reduceMotion || t.getSeconds() % 2 === 0, cx = x0 + 160, fy = y0 + 1.6, LED = "#f4f1ea";
     const pt = (u, v, z0) => gpt(u + (v - z0) * 0.1, fy, v);                                    // 살짝 기운 숫자
     const seg = (u1, v1, u2, v2, th, z0) => { const h = th / 2, P = (u, v) => pt(u, v, z0);       // 양 끝이 뾰족한 선 하나
       return v1 === v2 ? [P(u1, v1), P(u1 + h, v1 + h), P(u2 - h, v1 + h), P(u2, v1), P(u2 - h, v1 - h), P(u1 + h, v1 - h)]
@@ -4290,17 +4338,19 @@ function bigOfficeProps(L, now){
       });
       ctx.globalAlpha = 1;
     };
-    const L0 = cx - 18, R0 = cx + 18, Z0 = 10, Z1 = 23, sy = y0 + 3.6, E = 1.4, C = 1;            // 하얀 몸체 (벽에서 튀어나온 상자)
-    isoBox(L0, y0, R0 - L0, 3.6, Z0, Z1 - Z0, P.paper, P.paper, P.side);
-    isoBox(R0 - 9, y0 + 0.8, 4, 2, Z1, 0.9, "#26262b", "#1d1d21", "#141417");                    // 위쪽 버튼
-    shape([[L0 + E + C, Z0 + E], [R0 - E - C, Z0 + E], [R0 - E, Z0 + E + C], [R0 - E, Z1 - E - C],      // 검은 화면 (모서리 깎음)
-           [R0 - E - C, Z1 - E], [L0 + E + C, Z1 - E], [L0 + E, Z1 - E - C], [L0 + E, Z0 + E + C]].map(([u, v]) => gpt(u, sy, v)), "#141416");
-    const hm = String(t.getHours()).padStart(2, "0") + String(t.getMinutes()).padStart(2, "0"), W = 4.6, H = 7;
-    const a = cx - 12.35, z = (Z0 + Z1) / 2 - H / 2;                                              // 화면 가운데 (기울기 0.7 까지 셈)
-    [a, a + 6, a + 13.4, a + 19.4].forEach((x, i) => digit(x, z, W, H, 1.1, hm[i]));
+    const L0 = cx - 19, R0 = cx + 20, Z0 = 9.5, Z1 = 19.5;
+    isoBox(L0, y0, R0 - L0, 1.6, Z0, Z1 - Z0, "#3a3a40", "#1d1d21", "#2a2a2f");                 // 판 (두께 조금)
+    const hm = String(t.getHours()).padStart(2, "0") + String(t.getMinutes()).padStart(2, "0"), a = L0 + 2.2, z = 11.2;
+    [a, a + 5.6, a + 13, a + 18.6].forEach((x, i) => digit(x, z, 4.2, 6.6, 1.05, hm[i]));
     ctx.globalAlpha = on ? 1 : 0.3;
-    for (const v of [z + 1.6, z + 4.4]) shape([pt(a + 11.2, v, z), pt(a + 12.2, v, z), pt(a + 12.2, v + 1, z), pt(a + 11.2, v + 1, z)], LED, true);
+    for (const v of [z + 1.6, z + 4.3]) shape([pt(a + 10.6, v, z), pt(a + 11.6, v, z), pt(a + 11.6, v + 1, z), pt(a + 10.6, v + 1, z)], LED, true);
+    ctx.globalAlpha = 0.45; shape([gpt(R0 - 10.9, fy, 11), gpt(R0 - 10.6, fy, 11), gpt(R0 - 10.6, fy, 18), gpt(R0 - 10.9, fy, 18)], LED, true);   // 구분선
+    ctx.globalAlpha = 0.8; ctx.fillStyle = LED; ctx.font = "2.6px 'IBM Plex Mono', monospace";
+    wallText(["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][t.getDay()], R0 - 5.6, fy, 16.6);
     ctx.globalAlpha = 1;
+    const md = String(t.getMonth() + 1).padStart(2, "0") + String(t.getDate()).padStart(2, "0");
+    [R0 - 9.8, R0 - 8, R0 - 4.6, R0 - 2.8].forEach((x, i) => digit(x, 11.6, 1.3, 2.8, 0.42, md[i]));
+    shape([pt(R0 - 6.2, 11.6, 11.6), pt(R0 - 5.8, 11.6, 11.6), pt(R0 - 5.2, 14.4, 11.6), pt(R0 - 5.6, 14.4, 11.6)], LED, true);   // 날짜 사이 /
   }});
   // 통로 옆: 정수기
   out.push({z: ax - 8 + y0 + 12, fn:() => {

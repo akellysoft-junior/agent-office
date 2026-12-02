@@ -500,7 +500,7 @@ html.embed .zoomctl button{width:30px; height:30px; font-size:15px}
     <div class="optrow"><b>계절</b><span class="seg" id="optSeason"><button type="button" data-v="">자동</button><button type="button" data-v="spring">봄</button><button type="button" data-v="summer">여름</button><button type="button" data-v="autumn">가을</button><button type="button" data-v="winter">겨울</button></span><small id="optSeasonNote"></small></div>
     <div class="optrow"><b>숨은 재미</b><button type="button" id="optFun"></button><small>화분·나무·창문·가로등·모니터를 누르면 바뀌는 것</small></div>
     <div class="optrow"><b>해 위치</b><input id="optSun" placeholder="위도,경도 (비우면 자동)" aria-label="해 위치 위도,경도" spellcheck="false" autocomplete="off"><button type="button" id="optSunApply">적용</button><small id="optSunNote"></small></div>
-    <div class="optrow"><b>시간 전환</b><select id="optPeekPair" aria-label="미리 볼 전환"><optgroup label="아침"><option value="2,3">밤→저녁</option><option value="3,1">저녁→노을</option><option value="1,0">노을→낮</option></optgroup><optgroup label="저녁"><option value="0,1">낮→노을</option><option value="1,3" selected>노을→저녁</option><option value="3,2">저녁→밤</option></optgroup></select><input type="range" id="optPeek" min="0" max="100" value="50" aria-label="전환 사이 섞는 정도"><button type="button" id="optPeekPlay">▶ 30초 재생</button><label class="optnum">전환 <input type="number" id="optBlend" min="1" max="600" step="1" aria-label="전환 시간(초)">초</label><button type="button" id="optPeekOff">끄기</button><small id="optPeekNote">움직이면 그 순간 색으로 보여요 (저장 안 됨)</small></div>
+    <div class="optrow"><b>시간 전환</b><select id="optPeekPair" aria-label="미리 볼 전환"><optgroup label="아침"><option value="2,3">밤→저녁</option><option value="3,1">저녁→노을</option><option value="1,0">노을→낮</option></optgroup><optgroup label="저녁"><option value="0,1">낮→노을</option><option value="1,3" selected>노을→저녁</option><option value="3,2">저녁→밤</option></optgroup></select><input type="range" id="optPeek" min="0" max="100" value="50" aria-label="전환 사이 섞는 정도"><button type="button" id="optPeekPlay">▶ 10초 재생</button><label class="optnum">전환 <input type="number" id="optBlend" min="1" max="600" step="1" aria-label="전환 시간(초)">초</label><button type="button" id="optPeekOff">끄기</button><small id="optPeekNote">움직이면 그 순간 색으로 보여요 (저장 안 됨)</small></div>
   </div>
 
   <div class="main">
@@ -1422,7 +1422,7 @@ for (const k in PAL) for (const c in PAL[k])
   if (typeof PAL[k][c] === "string") PAL[k][c] = hex2rgb(PAL[k][c]);
 /* 자동: 그날 실제 해 뜨고 지는 시각에 맞춤 (겨울엔 일찍 노을).
    위치는 밖으로 묻지 않고 PC의 시간대로 짐작 (서울·도쿄·뉴욕 같은 대표 도시), ?sun=위도,경도 로 직접 정할 수 있음.
-   아래 시각표의 이웃한 두 단계 사이 가운데 시각에 30초 동안만 섞여 넘어가요 (섞인 색이 오래 보이지 않게).
+   아래 시각표의 이웃한 두 단계 사이 가운데 시각에 10초 동안만 섞여 넘어가요 (섞인 색이 오래 보이지 않게).
    저녁: 해 지기 38분 전 노을 → 해 지고 18분 뒤 저녁 → 53분 뒤 밤. 아침: 해 뜨기 53분 전 저녁 → 18분 전 노을 → 30분 뒤 낮 */
 const TW_N = [0,0,1,0], TW_E = [0,0,0,1], TW_D = [0,1,0,0], TW_Y = [1,0,0,0];
 const TOD_FIXED = [[0,TW_N],[5,TW_N],[5.8,TW_E],[6.5,TW_D],[8,TW_Y],
@@ -1466,7 +1466,7 @@ function keysFor(d){
   Object.assign(todKeys, {day, keys});
   return keys;
 }
-let TOD_BLEND = 30 / 3600;              // 넘어가는 데 30초 (시간 단위). 개발 모드 확인용 옵션에서 바꿀 수 있음 (이 브라우저에 기억)
+let TOD_BLEND = 10 / 3600;              // 넘어가는 데 10초 (시간 단위). 개발 모드 확인용 옵션에서 바꿀 수 있음 (이 브라우저에 기억)
 try { const v = +localStorage.getItem("ao.todBlend"); if (v >= 1 && v <= 600) TOD_BLEND = v / 3600; } catch {}
 function weightsAt(h, keys = TOD_FIXED){
   for (let i=1; i<keys.length; i++){
@@ -6424,7 +6424,7 @@ $("#optSeason").addEventListener("click", e => {
   OPT.season = v || null; optSave("ao.season", v); optText();
 });
 $("#optFun").addEventListener("click", () => { OPT.fun = !OPT.fun; optSave("ao.fun", OPT.fun ? "" : "0"); optText(); });
-// 시간 전환 미리보기: 고른 두 단계 사이를 슬라이더로 섞거나, 실제 자동 전환처럼 30초 동안 넘어가는 걸 재생
+// 시간 전환 미리보기: 고른 두 단계 사이를 슬라이더로 섞거나, 실제 자동 전환처럼 정한 시간 동안 넘어가는 걸 재생
 const optPeek = $("#optPeek"), optPeekPair = $("#optPeekPair"), PHASE_KO = ["낮", "노을", "밤", "저녁"]; let peekRun = 0;
 function peekSet(v){
   todPeek = v; optPeek.value = Math.round(v * 100);
@@ -6437,12 +6437,12 @@ $("#optPeekPlay").addEventListener("click", () => {
   const step = () => { if (id !== peekRun) return; const k = Math.min(1, (performance.now() - t0) / (TOD_BLEND * 3600000)); peekSet(k); if (k < 1) requestAnimationFrame(step); };
   step();
 });
-// 전환 시간: 재생 길이와 자동 모드에서 실제로 넘어가는 시간 둘 다 (기본 30초)
+// 전환 시간: 재생 길이와 자동 모드에서 실제로 넘어가는 시간 둘 다 (기본 10초)
 const optBlend = $("#optBlend");
 function blendText(){ const sec = Math.round(TOD_BLEND * 3600); optBlend.value = sec; $("#optPeekPlay").textContent = `▶ ${sec}초 재생`; }
 optBlend.addEventListener("change", () => {
   const v = Math.round(+optBlend.value);
-  if (v >= 1 && v <= 600){ TOD_BLEND = v / 3600; optSave("ao.todBlend", v === 30 ? "" : String(v)); }
+  if (v >= 1 && v <= 600){ TOD_BLEND = v / 3600; optSave("ao.todBlend", v === 10 ? "" : String(v)); }
   blendText();
 });
 blendText();

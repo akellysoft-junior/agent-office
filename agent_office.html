@@ -4087,9 +4087,11 @@ function campusDecor(now){
   out.push({z: 210+360, fn:() => planter(204, 356, ["#e9897a","#ffd36b","#e9897a"])});
   return out;
 }
-/* one: 대장(메인)은 일을 마쳤는데 새끼냥(서브에이전트)만 아직 일하는 중이면 true (대장 모니터에 발자국). 대장이 일하는 동안엔 안 띄움 */
+/* one: 새끼냥(서브에이전트)이 일하는 동안, 대장(메인)이 그 결과를 기다리거나 이미 일을 마쳤으면 true (대장 모니터에 발자국).
+   대장이 직접 도구를 쓰거나 생각하는 중엔 안 띄움 */
 function subOnScreen(s){
-  return !!s && !s.boss.busy && [...s.kittens.values()].some(k => k.busy && !k.leaving);
+  if (!s || ![...s.kittens.values()].some(k => k.busy && !k.leaving)) return false;
+  return !s.boss.busy || !!(s.pendingTool && /^(Task|Agent)$/.test(s.pendingTool.name));
 }
 function monitorPaws(x1, x2, fy, now){  // 새끼냥이 일하는 중: 화면에 고양이 발자국이 차례로 찍혔다 흐려짐
   wallQuad(x1, fy, x2, fy, 13, 20, "#ffe7c4");

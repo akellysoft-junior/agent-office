@@ -1875,7 +1875,7 @@ if (ROOM){                                      // 위젯 B안: 책상 2×2 + �
 for (const L of SLOTS) L.lx = L.x + L.w - LOT_W;     // 휴게공간은 늘 오른쪽 끝 (기본 크기면 L.x 와 같음)
 const lotMax   = L => L.maxDesks || MAX_DESKS;
 const lotDesk  = (L, i) => ({x: L.x + (L.ox ?? 12) + (i % (L.cols || 3)) * (L.gx || 46), y: L.y + (L.oy ?? 12) + Math.floor(i / (L.cols || 3)) * (L.gy || 38)});
-const lotSeat  = (L, i) => { const d = lotDesk(L, i); return {x: d.x + DESK_W/2, y: d.y + DESK_D + 5}; };   // 책상 앞 5칸 (앉으면 손이 키보드에 닿음)
+const lotSeat  = (L, i) => { const d = lotDesk(L, i); return {x: d.x + DESK_W/2 + (L.big ? 2 : 0), y: d.y + DESK_D + 5}; };   // 책상 앞 5칸 (앉으면 손이 키보드에 닿음), 넓은 사무실은 와이드 모니터·키보드 가운데에 맞춰 2칸 오른쪽
 const lotAisle = L => L.lx + 148;
 const lotDoor  = L => ({x: lotAisle(L), y: L.y + L.d + 8});
 const lotWait  = L => ({x: lotAisle(L), y: L.y + L.d - 5});

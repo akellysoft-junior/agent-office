@@ -4087,10 +4087,9 @@ function campusDecor(now){
   out.push({z: 210+360, fn:() => planter(204, 356, ["#e9897a","#ffd36b","#e9897a"])});
   return out;
 }
-/* one: 대장은 쉬거나 서브에이전트 결과를 기다리고, 새끼냥만 일하는 중이면 true (대장 모니터에 발자국) */
+/* one: 대장(메인)은 일을 마쳤는데 새끼냥(서브에이전트)만 아직 일하는 중이면 true (대장 모니터에 발자국). 대장이 일하는 동안엔 안 띄움 */
 function subOnScreen(s){
-  if (!s || ![...s.kittens.values()].some(k => k.busy && !k.leaving)) return false;
-  return !s.boss.busy || !!(s.pendingTool && /^(Task|Agent)$/.test(s.pendingTool.name));
+  return !!s && !s.boss.busy && [...s.kittens.values()].some(k => k.busy && !k.leaving);
 }
 function monitorPaws(x1, x2, fy, now){  // 새끼냥이 일하는 중: 화면에 고양이 발자국이 차례로 찍혔다 흐려짐
   wallQuad(x1, fy, x2, fy, 13, 20, "#ffe7c4");
@@ -4626,6 +4625,18 @@ function startDemo(){
         emit(d, {type:"user", message:{content:[{type:"tool_result", content:S.result}]}});
         if (S.cur === 0 && S.step === 0) todoWrite(d, S);
       }
+      if (S.phase === "subonly"){                           // 메인은 끝, 백그라운드 서브에이전트만 계속 일함
+        const sub = S.subs.length && pick(S.subs);
+        if (!sub){ S.phase = "wait"; S.at = t + 8; }
+        else {
+          emit(d, demoLine(d, sub.id));
+          if (Math.random() < 0.8) emit(d, {type:"user", isSidechain:true, agentId:sub.id, message:{content:[{type:"tool_result", content:"ok"}]}});
+          if (--sub.left <= 0){
+            emit(d, {type:"assistant", isSidechain:true, agentId:sub.id, message:{content:[{type:"text", text:"검사 끝, 결과 남겨 둘게요"}]}});
+            S.subs = S.subs.filter(x => x !== sub);
+          }
+        }
+      }
       if (S.phase === "gone" && S.endAt && t >= S.endAt){ S.endAt = 0; hook(d, "end", "prompt_input_exit"); }
       if (S.phase === "gone" && t >= S.at){                 // 퇴근했던 세션을 다시 켬 → 같은 고양이가 다시 출근
         hook(d, "start", "resume"); startTask(d, S, i);
@@ -4678,7 +4689,16 @@ function startDemo(){
           S.cur++;
           if (S.cur < S.todos.length) todoWrite(d, S);
         }
-        if (S.cur >= S.todos.length && !S.subs.length){
+        if (S.cur >= S.todos.length && i === 2 && !S.subs.length && !S.bgSubs){   // design-sys: 마무리 전에 백그라운드 서브에이전트 둘을 띄움
+          S.bgSubs = true;
+          for (const desc of ["접근성 대비 검사", "스크린샷 비교"]){
+            const sub = {id: Math.random().toString(16).slice(2,10), left: 9 + Math.floor(Math.random()*5)};
+            emit(d, {type:"assistant", message:{content:[{type:"tool_use", name:"Task", input:{description: desc, run_in_background:true}}]}});
+            S.subs.push(sub);
+            emit(d, demoLine(d, sub.id));
+          }
+        }
+        if (S.cur >= S.todos.length && (!S.subs.length || S.bgSubs)){
           todoWrite(d, S);
           if (S.bgId && d.bgKill){ toolPair(d, "KillShell", {shell_id: S.bgId}, "Shell killed"); S.bgId = null; }
           else if (S.bgId && d.bg && /looponfail/.test(d.bg.command)){
@@ -4687,6 +4707,7 @@ function startDemo(){
           emit(d, {type:"assistant", message:{stop_reason:"end_turn", content:[{type:"text",
             text: pick(["요청하신 작업을 마쳤어요. 빌드와 테스트 모두 통과했어요.","변경 사항을 정리해 뒀어요. 확인해 주세요!","다 했어요. 다음에 할 일을 알려 주세요."])}]}});
           S.phase = "wait"; S.at = t + 10 + Math.floor(Math.random()*8);
+          if (S.bgSubs){ S.phase = "subonly"; S.bgSubs = false; }   // 메인은 끝났고 서브만 남아 일함 → 다 끝나면 다음 요청
           if (i === 3 && ++S.done % 2 === 1){                 // api-server: 끝나고 세션을 닫음 → 퇴근, 잠시 뒤 다시 출근
             S.phase = "gone"; S.at = t + 16; S.endAt = t + 4;
           }

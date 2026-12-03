@@ -3991,19 +3991,19 @@ function windowFx(id, wx, wy){       // 창 유리 안: 밤엔 별똥별, 노을
   }
   ctx.restore();
 }
-function monitorFish(mx, fy, a){       // 쉬는 자리 모니터를 누르면 8초 동안 물고기 화면보호기
-  wallQuad(mx + 1, fy, mx + 11, fy, 13, 20, "#2f5d8a");
+function monitorFish(mx, fy, a, w = 12){   // 쉬는 자리 모니터를 누르면 8초 동안 물고기 화면보호기
+  wallQuad(mx + 1, fy, mx + w - 1, fy, 13, 20, "#2f5d8a");
   ctx.save();
-  path([gpt(mx + 1, fy, 20), gpt(mx + 11, fy, 20), gpt(mx + 11, fy, 13), gpt(mx + 1, fy, 13)]); ctx.closePath(); ctx.clip();
+  path([gpt(mx + 1, fy, 20), gpt(mx + w - 1, fy, 20), gpt(mx + w - 1, fy, 13), gpt(mx + 1, fy, 13)]); ctx.closePath(); ctx.clip();
   const u = reduceMotion ? 0.5 : (a * 0.3) % 2, p = u < 1 ? u : 2 - u, dir = reduceMotion || u < 1 ? 1 : -1;
-  const [x, y] = gpt(mx + 3 + p * 6, fy, 16.5 + (reduceMotion ? 0 : Math.sin(a * 2.4) * 1.1));
+  const [x, y] = gpt(mx + 3 + p * (w - 6), fy, 16.5 + (reduceMotion ? 0 : Math.sin(a * 2.4) * 1.1));
   ctx.lineWidth = LW * 0.5;
   shape([[x - dir * 1.2, y], [x - dir * 2.8, y - 1.1], [x - dir * 2.8, y + 1.1]], "#f2a54e");
   ell(x, y, 1.7, 1.05, "#f2a54e");
   ell(x + dir * 0.8, y - 0.2, 0.25, 0.25, "#1f1d1b", true);
   ctx.fillStyle = "rgba(255,255,255,.75)";
   for (let i = 0; i < 3; i++){
-    const k = reduceMotion ? i / 3 : (a * 0.5 + i / 3) % 1, [bx, by] = gpt(mx + 3 + i * 3, fy, 13.5 + k * 6);
+    const k = reduceMotion ? i / 3 : (a * 0.5 + i / 3) % 1, [bx, by] = gpt(mx + 3 + i * (w - 6) / 2, fy, 13.5 + k * 6);
     ctx.beginPath(); ctx.arc(bx, by, 0.4 + k * 0.3, 0, 7); ctx.fill();
   }
   ctx.restore();
@@ -4087,19 +4087,53 @@ function campusDecor(now){
   out.push({z: 210+360, fn:() => planter(204, 356, ["#e9897a","#ffd36b","#e9897a"])});
   return out;
 }
-function miniDesk(L, i, busy, now, alpha){
+/* one: 대장은 쉬거나 서브에이전트 결과를 기다리고, 새끼냥만 일하는 중이면 → 그 새끼냥 털색을 돌려줌 (대장 모니터에 띄움) */
+function subOnScreen(s){
+  if (!s) return null;
+  const k = [...s.kittens.values()].find(k => k.busy && !k.leaving);
+  if (!k) return null;
+  const delegating = s.pendingTool && /^(Task|Agent)$/.test(s.pendingTool.name);
+  return !s.boss.busy || delegating ? k.coat : null;
+}
+function monitorKitten(mx, fy, w, coat, now){   // 와이드 모니터 화면: 새끼냥이 화상회의처럼 나와서 앞발로 타닥타닥
+  wallQuad(mx + 1, fy, mx + w - 1, fy, 13, 20, "#ffe7c4");
+  ctx.save();
+  path([gpt(mx + 1, fy, 20), gpt(mx + w - 1, fy, 20), gpt(mx + w - 1, fy, 13), gpt(mx + 1, fy, 13)]); ctx.closePath(); ctx.clip();
+  const [ox, oy] = gpt(mx + w / 2, fy, 13);
+  ctx.translate(ox, oy); ctx.transform(1, ISY / ISX, 0, 1, 0, 0);    // 이제 (가로, 위로 -) 화면 면 좌표
+  ctx.lineWidth = LW * 0.8; ctx.strokeStyle = "#4a3a34";                  // 밝은 화면 위라 밤에도 진한 선
+  const r = 2.5, hy = -3.9 - (reduceMotion ? 0 : Math.max(0, Math.sin(now * 2)) * 0.25);
+  ctx.fillStyle = coat.base;
+  for (const sx of [-1, 1]){ ctx.beginPath(); ctx.moveTo(sx * r * 0.3, hy - r * 0.85); ctx.lineTo(sx * r * 0.85, hy - r * 1.5); ctx.lineTo(sx * r * 1.02, hy - r * 0.3); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  ctx.beginPath(); ctx.ellipse(0, -0.2, r * 1.3, r * 0.9, 0, Math.PI, 0); ctx.fill(); ctx.stroke();     // 어깨
+  ctx.beginPath(); ctx.ellipse(0, hy, r * 1.12, r, 0, 0, 7); ctx.fill(); ctx.stroke();
+  if (coat.patch){ ctx.save(); ctx.clip(); ctx.fillStyle = coat.patch; ctx.beginPath(); ctx.ellipse(-r * 0.6, hy - r * 0.5, r * 0.6, r * 0.5, -0.4, 0, 7); ctx.fill(); ctx.restore(); }
+  if (coat.stripe){ ctx.strokeStyle = coat.stripe; for (const sx of [-0.35, 0, 0.35]) line([[sx * r, hy - r * 0.95], [sx * r, hy - r * 0.6]]); ctx.strokeStyle = "#4a3a34"; }
+  ctx.fillStyle = coat.base === "#2f2d33" ? "#f4ebd0" : "#1f1d1b";
+  const blink = !reduceMotion && now % 4 < 0.15;
+  for (const sx of [-0.4, 0.4]){ ctx.beginPath(); ctx.ellipse(sx * r, hy + r * 0.05, r * 0.14, blink ? r * 0.03 : r * 0.14, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = "#f29bb4"; ctx.beginPath(); ctx.arc(0, hy + r * 0.3, r * 0.09, 0, 7); ctx.fill();
+  ctx.fillStyle = coat.paw || coat.base;                                   // 앞발 두 개가 번갈아 타닥
+  for (const [sx, ph] of [[-1.3, 0], [1.3, Math.PI]]){
+    const up = reduceMotion ? 0 : Math.max(0, Math.sin(now * 9 + ph)) * 0.7;
+    ctx.beginPath(); ctx.ellipse(sx, -0.5 - up, 0.75, 0.5, 0, 0, 7); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+function miniDesk(L, i, busy, now, alpha, sub){
   const P = TOD, d = lotDesk(L, i);
   ctx.globalAlpha = alpha;
   for (const lx of [d.x + 1.5, d.x + DESK_W - 1.5]) line([gpt(lx, d.y + DESK_D - 1, 0), gpt(lx, d.y + DESK_D - 1, 9)]);
   isoBox(d.x, d.y, DESK_W, DESK_D, 9, 2, P.paper, P.paper, P.side);
-  const mx = d.x + DESK_W/2 - 6;
-  isoBox(mx + 4, d.y + 2, 4, 3, 11, 1, P.paper, P.paper, P.side);
-  isoBox(mx, d.y + 2, 12, 2, 12, 9, P.paper, P.paper, P.side);
+  const MW = L.big ? 16 : 12, mx = d.x + DESK_W/2 - MW/2;              // 넓은 사무실은 와이드 모니터
+  isoBox(d.x + DESK_W/2 - 2, d.y + 2, 4, 3, 11, 1, P.paper, P.paper, P.side);
+  isoBox(mx, d.y + 2, MW, 2, 12, 9, P.paper, P.paper, P.side);
   const mid = "m" + d.x + "," + d.y, ma = monFx.has(mid) ? now - monFx.get(mid) : 99;
-  if (busy || ma > 8) monFx.delete(mid);
-  if (!busy && ma <= 8) monitorFish(mx, d.y + 4, ma);
-  else wallQuad(mx + 1, d.y + 4, mx + 11, d.y + 4, 13, 20, busy ? (Math.floor(now*5) % 2 ? "#bfe6ff" : "#a6dcff") : P.side);
-  if (!busy && alpha >= 1) pokeSpot("mon", mid, isoX(mx + 6, d.y + 4), isoY(mx + 6, d.y + 4, 16.5), 6);
+  if (busy || sub || ma > 8) monFx.delete(mid);
+  if (sub) monitorKitten(mx, d.y + 4, MW, sub, now);
+  else if (!busy && ma <= 8) monitorFish(mx, d.y + 4, ma, MW);
+  else wallQuad(mx + 1, d.y + 4, mx + MW - 1, d.y + 4, 13, 20, busy ? (Math.floor(now*5) % 2 ? "#bfe6ff" : "#a6dcff") : P.side);
+  if (!busy && !sub && alpha >= 1) pokeSpot("mon", mid, isoX(mx + MW/2, d.y + 4), isoY(mx + MW/2, d.y + 4, 16.5), 6);
   isoBox(d.x + DESK_W/2 - 5, d.y + DESK_D - 5, 10, 3, 11, 0.8, P.paper, P.paper, P.side);
   if (L.big) deskTrinket(d, i);
   ctx.globalAlpha = 1;
@@ -4272,7 +4306,8 @@ function drawLot(i, now){
       const alpha = Math.min(1, (now - L.appear[k]) / 0.6);
       const d = lotDesk(L, k), seat = lotSeat(L, k);
       const busy = cats.some(c => c.deskIdx === k && (c.state === "working" || c.state === "busy") && !c.inLounge && !c.waiting);
-      items.push({z: d.x + DESK_W/2 + d.y + DESK_D, fn:() => miniDesk(L, k, busy, now, alpha)});
+      const sub = ONE && oneCats.length ? subOnScreen([...live.sessions.values()].find(v => v.boss.deskIdx === k)) : null;
+      items.push({z: d.x + DESK_W/2 + d.y + DESK_D, fn:() => miniDesk(L, k, busy, now, alpha, sub)});
       const sitter = cats.find(c => c.deskIdx === k);
       if (!(sitter && sitter.human && charArt.ready && !usesWorkArt(sitter)))   // 서서 일하는 사람 자리엔 의자 없음
         items.push({z: seat.x + seat.y - 0.5, fn:() => { ctx.globalAlpha = alpha; drawStool(seat, 0); ctx.globalAlpha = 1; }});
@@ -4395,7 +4430,7 @@ function bigOfficeProps(L, now){
   return out;
 }
 function deskTrinket(d, i){                       // 모니터 뒤쪽 왼편에 작은 소품
-  const P = TOD, x = d.x + 2.5, y = d.y + 2;
+  const P = TOD, x = d.x + 1, y = d.y + 2;
   const kind = (i * 5 + 1) % 4;
   if (kind === 0){ isoBox(x, y, 3.5, 3.5, 11, 3, "#c98d6b", "#c98d6b", "#a8714f"); const [cx, cy] = gpt(x + 1.7, y + 1.7, 15.5); bush(cx, cy, 3); }
   else if (kind === 1) isoBox(x, y + 1, 3, 3, 11, 3, "#ffffff", "#ffffff", P.side);

@@ -4120,7 +4120,7 @@ function miniDesk(L, i, busy, now, alpha, sub){
   else if (!busy && ma <= 8) monitorFish(mx, d.y + 4, ma, MW);
   else wallQuad(mx + 1, d.y + 4, mx + MW - 1, d.y + 4, 13, 20, busy ? (Math.floor(now*5) % 2 ? "#bfe6ff" : "#a6dcff") : P.side);
   if (!busy && !sub && alpha >= 1) pokeSpot("mon", mid, isoX(mx + MW/2, d.y + 4), isoY(mx + MW/2, d.y + 4, 16.5), 6);
-  isoBox(d.x + DESK_W/2 - 5, d.y + DESK_D - 5, 10, 3, 11, 0.8, P.paper, P.paper, P.side);
+  isoBox(mx + MW/2 - 5, d.y + DESK_D - 5, 10, 3, 11, 0.8, P.paper, P.paper, P.side);      // 키보드는 모니터 가운데에 맞춤
   if (L.big) deskTrinket(d, i);
   ctx.globalAlpha = 1;
 }

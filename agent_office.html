@@ -4138,7 +4138,8 @@ function miniDesk(L, i, busy, now, alpha, sub){
   else if (!busy && ma <= 8) monitorFish(mx, d.y + 4, ma, MW);
   else wallQuad(mx + 1, d.y + 4, mx + MW - 1, d.y + 4, 13, 20, busy ? (Math.floor(now*5) % 2 ? "#bfe6ff" : "#a6dcff") : P.side);
   if (!busy && !sub && alpha >= 1) pokeSpot("mon", mid, isoX(mx + MW/2, d.y + 4), isoY(mx + MW/2, d.y + 4, 16.5), 6);
-  isoBox(mx + MW/2 - 5, d.y + DESK_D - 5, 10, 3, 11, 0.8, P.paper, P.paper, P.side);      // 키보드는 모니터 가운데에 맞춤
+  const kb = mkState.on ? MK_DESK : MK_DESK0;                                                  // 마네킹 방식: 키보드를 옆모습 손이 닿는 자리로
+  isoBox(mx + MW/2 - 5 + kb.kx, d.y + DESK_D - 5 + kb.ky, 10, 3, 11, 0.8, P.paper, P.paper, P.side);      // 키보드는 모니터 가운데에 맞춤
   if (L.big) deskTrinket(d, i);
   ctx.globalAlpha = 1;
 }
@@ -5887,10 +5888,12 @@ const MK_NAMES = {hair:{none:'없음',long:'롱 스트레이트',bob:'단발',wa
 const MK_META = {
   front:  {vb:[190, 5, 706, 1415], units:29.94, ax:0.5,    ay:0.9816, hx:0.5,   turn:null},
   coffee: {vb:[190, 5, 706, 1415], units:29.94, ax:0.5,    ay:0.9816, hx:0.5,   turn:null},
-  work:   {vb:[130, 90, 840, 1260], units:27.60, ax:0.4405, ay:0.7619, hx:0.464, turn:{sx:0.92, shy:-0.3}},   // 옆모습을 엉덩이 축으로 책상 쪽으로 기울여 아이소메트릭 책상에 맞춤 (고양이 작업 그림과 같은 방식), 크기는 기존 그림에 맞춰 조금 키움
+  work:   {vb:[130, 90, 840, 1260], units:25.80, ax:0.4405, ay:0.7619, hx:0.464, turn:null},
 };
 for (const [p, M] of Object.entries(MK_META)){ CHAR_ART["mk." + p] = M; charArt.levels["mk." + p] = []; }
 ART_FACE["mk.front"] = ART_FACE["mk.coffee"] = [0.12, 0.03, 0.76]; ART_FACE["mk.work"] = [0.17, 0.0, 0.62];
+const MK_DESK0 = {kx:0, ky:0};
+const MK_DESK = {kx:-4, ky:2};   // 마네킹 방식일 때 사무실 쪽 조정: 키보드를 책상 앞·왼쪽(칸)으로 옮겨 옆모습 작업 자세의 손 밑에 오게
 const MK_RES = 0.52;                                    // 그림을 몇 배 해상도로 굽는지 (정면 viewBox 높이 1415 → 약 736px)
 const mkState = {on: (() => { const q = QS.get("chars"); if (q === "mk") return true; if (q === "old") return false; return LS("ao.chars") === "mk"; })()};
 let mkLooks = (() => { try { return JSON.parse(localStorage.getItem("ao.mkLooks") || "{}") || {}; } catch { return {}; } })();

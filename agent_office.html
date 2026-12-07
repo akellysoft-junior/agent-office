@@ -5887,7 +5887,7 @@ const MK_NAMES = {hair:{none:'없음',long:'롱 스트레이트',bob:'단발',wa
 const MK_META = {
   front:  {vb:[190, 5, 706, 1415], units:29.94, ax:0.5,    ay:0.9816, hx:0.5,   turn:null},
   coffee: {vb:[190, 5, 706, 1415], units:29.94, ax:0.5,    ay:0.9816, hx:0.5,   turn:null},
-  work:   {vb:[130, 90, 840, 1260], units:25.80, ax:0.4405, ay:0.7619, hx:0.464, turn:null},
+  work:   {vb:[130, 90, 840, 1260], units:27.60, ax:0.4405, ay:0.7619, hx:0.464, turn:{sx:0.92, shy:-0.3}},   // 옆모습을 엉덩이 축으로 책상 쪽으로 기울여 아이소메트릭 책상에 맞춤 (고양이 작업 그림과 같은 방식), 크기는 기존 그림에 맞춰 조금 키움
 };
 for (const [p, M] of Object.entries(MK_META)){ CHAR_ART["mk." + p] = M; charArt.levels["mk." + p] = []; }
 ART_FACE["mk.front"] = ART_FACE["mk.coffee"] = [0.12, 0.03, 0.76]; ART_FACE["mk.work"] = [0.17, 0.0, 0.62];

@@ -4138,8 +4138,7 @@ function miniDesk(L, i, busy, now, alpha, sub){
   else if (!busy && ma <= 8) monitorFish(mx, d.y + 4, ma, MW);
   else wallQuad(mx + 1, d.y + 4, mx + MW - 1, d.y + 4, 13, 20, busy ? (Math.floor(now*5) % 2 ? "#bfe6ff" : "#a6dcff") : P.side);
   if (!busy && !sub && alpha >= 1) pokeSpot("mon", mid, isoX(mx + MW/2, d.y + 4), isoY(mx + MW/2, d.y + 4, 16.5), 6);
-  const kb = mkState.on ? MK_DESK : MK_DESK0;                                                  // 마네킹 방식: 키보드를 옆모습 손이 닿는 자리로
-  isoBox(mx + MW/2 - 5 + kb.kx, d.y + DESK_D - 5 + kb.ky, 10, 3, 11, 0.8, P.paper, P.paper, P.side);      // 키보드는 모니터 가운데에 맞춤
+  isoBox(mx + MW/2 - 5, d.y + DESK_D - 5, 10, 3, 11, 0.8, P.paper, P.paper, P.side);      // 키보드는 모니터 가운데에 맞춤
   if (L.big) deskTrinket(d, i);
   ctx.globalAlpha = 1;
 }
@@ -4312,8 +4311,13 @@ function drawLot(i, now){
       const d = lotDesk(L, k), seat = lotSeat(L, k);
       const busy = cats.some(c => c.deskIdx === k && (c.state === "working" || c.state === "busy") && !c.inLounge && !c.waiting);
       const sub = ONE && oneCats.length ? subOnScreen([...live.sessions.values()].find(v => v.boss.deskIdx === k)) : false;
-      items.push({z: d.x + DESK_W/2 + d.y + DESK_D, fn:() => miniDesk(L, k, busy, now, alpha, sub)});
       const sitter = cats.find(c => c.deskIdx === k);
+      if (mkSitter(sitter)){                                          // 마네킹 방식 사람 자리: 옆모습 자세에 맞춘 책상·의자
+        items.push({z: seat.x + seat.y - 0.6, fn:() => mkDesk(seat, sitter.k ?? catK(sitter), busy, now, alpha)});
+        items.push({z: seat.x + seat.y - 0.5, fn:() => mkChair(seat, sitter.k ?? catK(sitter), alpha)});
+        continue;
+      }
+      items.push({z: d.x + DESK_W/2 + d.y + DESK_D, fn:() => miniDesk(L, k, busy, now, alpha, sub)});
       if (!(sitter && sitter.human && charArt.ready && !usesWorkArt(sitter)))   // 서서 일하는 사람 자리엔 의자 없음
         items.push({z: seat.x + seat.y - 0.5, fn:() => { ctx.globalAlpha = alpha; drawStool(seat, 0); ctx.globalAlpha = 1; }});
     }
@@ -4996,7 +5000,7 @@ function drawCat(a, now){
   const atStool = Math.hypot(a.pos.x - a.seat.x, a.pos.y - a.seat.y) < 3 && pose !== "walk";
   const hop = a.cheerUntil && now < a.cheerUntil && !reduceMotion ? Math.abs(Math.sin((a.cheerUntil - now) * 10)) * 6 * k : 0;
   const artWork = usesWorkArt(a) && (pose === "work" || pose === "think") && atStool && a.deskIdx != null && !a.inLounge && !a.waiting;
-  const baseLift = a.human && charArt.ready ? (artWork ? (a.seatLift ?? 7) : 0)            // 사람: 일할 땐 의자에 앉고, 그 밖엔 서 있음
+  const baseLift = a.human && charArt.ready ? (artWork ? (mkSitter(a) ? MK_SEAT.hip * k : (a.seatLift ?? 7)) : 0)            // 사람: 일할 땐 의자에 앉고, 그 밖엔 서 있음
                  : a.lift ?? (atStool ? (a.seatLift ?? 7) : 0);
   const lift = baseLift + hop;
   if (a === talkSel.cat){                         // 이야기 중인 고양이: 발밑에 반짝이는 동그라미
@@ -5015,7 +5019,7 @@ function drawCat(a, now){
     const ff = artWork ? 1 : f;                                          // 책상에서 일할 땐 책상 쪽(오른쪽)을 봄
     const mot = artWalk(a, pose, k);
     drawArt(kind, sx, sy - lift - (mot ? mot.bob : 0), CHAR_ART[kind].units * k, ff < 0, artWork ? ("turn" in CHAR_ART[kind] ? CHAR_ART[kind].turn : WORK_TURN) : null, mot, artLevelsFor(kind, a));   // 사람은 그림 자체가 모니터 쪽을 봄
-    if (artWork) deskFrontOver(a);                                       // 책상 밑 다리는 책상 앞판 뒤로
+    if (artWork && !kind.startsWith("mk.")) deskFrontOver(a);                                       // 책상 밑 다리는 책상 앞판 뒤로
     if (pose === "work" && !(ONE && a.human)) drawWorkBadge(a, sx, sy - lift, k, now, kind);
   }
   else if (a.rig2) drawRig(a, now, sx, sy - lift, k, pose, baseLift);           // 새 리그 (시안 반영, 지금은 한 쌍만)
@@ -5892,8 +5896,44 @@ const MK_META = {
 };
 for (const [p, M] of Object.entries(MK_META)){ CHAR_ART["mk." + p] = M; charArt.levels["mk." + p] = []; }
 ART_FACE["mk.front"] = ART_FACE["mk.coffee"] = [0.12, 0.03, 0.76]; ART_FACE["mk.work"] = [0.17, 0.0, 0.62];
-const MK_DESK0 = {kx:0, ky:0};
-const MK_DESK = {kx:-4, ky:2};   // 마네킹 방식일 때 사무실 쪽 조정: 키보드를 책상 앞·왼쪽(칸)으로 옮겨 옆모습 작업 자세의 손 밑에 오게
+// 마네킹 방식 책상·의자: 옆모습 작업 자세에 맞춰 새로 그림 (사람 자리에만. 고양이 자리는 기존 책상)
+// 길이는 모두 엉덩이(의자 윗면) 기준, 캐릭터 크기 k 배. 작업 자세 마네킹에서 잰 값 (1단위 = 1260px 그림의 25.8분의 1)
+const MKW = 25.8 / 1260;
+const MK_SEAT = {hip:267 * MKW, handX:(877 - 500) * MKW, handY:(1050 - 745) * MKW, knee:(850 - 500) * MKW};
+function mkSitter(a){ return mkState.on && a && a.human && usesWorkArt(a); }
+function mkChair(seat, k, alpha){                       // 옆에서 본 사무용 의자: 등받이는 왼쪽(뒤), 좌판 윗면 = 엉덩이 높이
+  const P = TOD, x = isoX(seat.x, seat.y), fy = isoY(seat.x, seat.y, 0), hy = fy - MK_SEAT.hip * k, u = k;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.lineWidth = LW; ctx.strokeStyle = P.ink; ctx.lineJoin = "round"; ctx.lineCap = "round";
+  line([[x, hy + 1.2*u], [x, fy - 0.9*u]]);                                         // 기둥
+  line([[x - 3*u, fy - 0.2*u], [x, fy - 0.9*u], [x + 3*u, fy - 0.2*u]]);             // 다리
+  for (const dx of [-3, 3]){ ctx.fillStyle = P.side; ctx.beginPath(); ctx.arc(x + dx*u, fy, 0.55*u, 0, 7); ctx.fill(); ctx.stroke(); }
+  ctx.fillStyle = P.side; ctx.beginPath(); ctx.roundRect(x - 4.6*u, hy - 6.4*u, 1.3*u, 6.2*u, 0.6*u); ctx.fill(); ctx.stroke();   // 등받이
+  ctx.fillStyle = P.paper; ctx.beginPath(); ctx.roundRect(x - 4.6*u, hy, 8.4*u, 1.5*u, 0.7*u); ctx.fill(); ctx.stroke();           // 좌판
+  ctx.restore();
+}
+function mkDesk(seat, k, busy, now, alpha){             // 옆모습 손 높이에 맞춘 책상: 앞 모서리는 가로, 깊이는 아이소메트릭 방향(오른쪽 위)
+  const P = TOD, x0 = isoX(seat.x, seat.y), fy = isoY(seat.x, seat.y, 0), hy = fy - MK_SEAT.hip * k, u = k;
+  const top = hy - MK_SEAT.handY * u + 0.7*u, L = x0 + MK_SEAT.knee * u + 0.6*u, R = L + 19*u, D = 13*u;
+  const dx = D * 0.894, dy = -D * 0.447, th = 1.8*u;
+  const quad = (pts, fill) => { ctx.fillStyle = fill; ctx.beginPath(); pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)); ctx.closePath(); ctx.fill(); ctx.stroke(); };
+  ctx.save(); ctx.globalAlpha = alpha; ctx.lineWidth = LW; ctx.strokeStyle = P.ink; ctx.lineJoin = "round";
+  for (const lx of [L + dx + 1*u, R + dx - 1*u]) line([[lx, top + dy + th], [lx, fy + dy]]);              // 뒷다리
+  quad([[L, top], [L + dx, top + dy], [R + dx, top + dy], [R, top]], P.paper);                            // 윗면
+  quad([[L, top], [R, top], [R, top + th], [L, top + th]], P.paper);                                       // 앞면
+  quad([[R, top], [R + dx, top + dy], [R + dx, top + dy + th], [R, top + th]], P.side);                   // 옆면
+  for (const lx of [L + 1*u, R - 1*u]) line([[lx, top + th], [lx, fy]]);                                  // 앞다리
+  // 모니터: 사람(왼쪽)을 보도록 화면 면이 깊이 방향으로 서 있음
+  const mx = x0 + MK_SEAT.handX * u + 6*u, mb = top + dy * 0.2, mw = 0.62, ex = dx * mw, ey = dy * mw;
+  quad([[mx + ex*0.35, mb + 0.2*u], [mx + ex*0.65, mb + 0.2*u + ey*0.3], [mx + ex*0.65, mb - 3*u + ey*0.3], [mx + ex*0.35, mb - 3*u]], P.side);   // 받침
+  quad([[mx + 1.2*u, mb - 2.6*u], [mx + ex + 1.2*u, mb - 2.6*u + ey], [mx + ex + 1.2*u, mb - 12*u + ey], [mx + 1.2*u, mb - 12*u]], P.side);   // 뒤판
+  quad([[mx, mb - 2.6*u], [mx + ex, mb - 2.6*u + ey], [mx + ex, mb - 12*u + ey], [mx, mb - 12*u]],
+       busy ? (Math.floor(now*5) % 2 ? "#bfe6ff" : "#a6dcff") : "#dfe9ef");
+  // 키보드: 손 바로 밑
+  const kx = x0 + MK_SEAT.handX * u - 3*u, kw = 5.6*u, kd = 0.32, ky = top + dy * 0.1;
+  quad([[kx, ky], [kx + dx*kd, ky + dy*kd], [kx + kw + dx*kd, ky + dy*kd], [kx + kw, ky]], P.paper);
+  quad([[kx, ky], [kx + kw, ky], [kx + kw, ky + 0.45*u], [kx, ky + 0.45*u]], P.side);
+  ctx.restore();
+}
 const MK_RES = 0.52;                                    // 그림을 몇 배 해상도로 굽는지 (정면 viewBox 높이 1415 → 약 736px)
 const mkState = {on: (() => { const q = QS.get("chars"); if (q === "mk") return true; if (q === "old") return false; return LS("ao.chars") === "mk"; })()};
 let mkLooks = (() => { try { return JSON.parse(localStorage.getItem("ao.mkLooks") || "{}") || {}; } catch { return {}; } })();

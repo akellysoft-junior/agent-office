@@ -2787,8 +2787,7 @@ function setTeam(data, source){
     else m.nextAt = Date.now() + (m.tier === "regular" ? rand(15000, 2*MIN) : rand(30000, 5*MIN)) * (source === "demo" ? 0.3 : 1);
   }
   const L = SLOTS[slot];
-  const rl = repoList(team.repo);
-  L.name = rl.length > 1 ? `${clip(repoShort(rl[0]), 10)} 외 ${rl.length - 1}곳 본사` : clip(`${repoShort(rl[0] || "") || "팀"} 본사`, 18);
+  L.name = clip(`${repoShort(repoList(team.repo)[0] || "") || "팀"} 본사`, 18);   // 여러 저장소면 첫 번째(메인)가 본사 이름
   teamWanted = false;
   live.ver++;
   emitHost("team", {repo:team.repo, members:members.length});
@@ -3367,12 +3366,9 @@ function talkInfo(c){
     const m = c.human, d = m.info, who = d.name ? `${d.name}(@${m.login})` : `@${m.login}`;
     const lines = [`반가워요! ${who}입니다.` + (d.location ? ` ${d.location}에서 일해요.` : "")];
     if (d.bio || d.company) lines.push([d.bio ? `“${clip(d.bio, 90)}”` : "", d.company ? `${d.company} 소속이에요.` : ""].filter(Boolean).join(" "));
-    const per = d.repos ? Object.entries(d.repos).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]) : [];
-    if (team && repoList(team.repo).length > 1)
-      lines.push((per.length > 1 ? `${per.map(([r, n]) => `${repoShort(r)}에 ${n}개`).join(", ")}, 모두 합쳐 커밋 ${d.contributions || 0}개를 남겼어요.`
-                                 : `${per.length ? repoShort(per[0][0]) : "이"} 저장소에 커밋 ${d.contributions || 0}개를 남겼어요.`) + ` 기여 순위 ${m.rank + 1}위!`);
-    else lines.push(`${team ? team.repo + " 저장소에" : "이 저장소에"} 커밋 ${d.contributions || 0}개를 남겼어요. 기여 순위 ${m.rank + 1}위!`);
-    if (d.lastAt) lines.push(`마지막 커밋은 ${ago(d.lastAt)}${d.lastRepo && per.length > 1 ? ` ${repoShort(d.lastRepo)}에 남긴 거예요` : "이에요"}: “${clip(d.lastMsg || "…", 60)}”` + (d.recent ? ` 최근 한 달 동안 ${d.recent}번 커밋했어요.` : ""));
+    const rl = team ? repoList(team.repo) : [];   // 여러 저장소면 기여도는 합친 값 하나로 (저장소별로 나누지 않음)
+    lines.push(`${rl.length > 1 ? repoShort(rl[0]) + " 팀 저장소들에" : team ? team.repo + " 저장소에" : "이 저장소에"} 커밋 ${d.contributions || 0}개를 남겼어요. 기여 순위 ${m.rank + 1}위!`);
+    if (d.lastAt) lines.push(`마지막 커밋은 ${ago(d.lastAt)}${d.lastRepo && rl.length > 1 ? ` ${repoShort(d.lastRepo)}에 남긴 거예요` : "이에요"}: “${clip(d.lastMsg || "…", 60)}”` + (d.recent ? ` 최근 한 달 동안 ${d.recent}번 커밋했어요.` : ""));
     const left = Math.round((m.leaveAt - Date.now()) / MIN);
     lines.push((m.tier === "core" ? "상주 멤버라서 거의 늘 사무실에 있어요." : m.tier === "regular" ? "자주 와서 일하다 가요." : "가끔 잠깐 들러요. 지금 만난 건 행운이에요!")
                + (m.leaving ? " 지금은 퇴근하는 길이에요." : left >= 1 ? ` 이번엔 ${left}분쯤 더 있다 갈 거예요.` : " 곧 가 봐야 해요."));

@@ -212,9 +212,9 @@ box.__agentOffice.send("controls", {value:true});                            // 
   python3 agent_office_server.py --repo company/android-app --repo company/core-lib
   python3 agent_office_server.py --repo company/android-app,company/core-lib   # 쉼표도 돼요
   ```
-  - 같은 아이디는 한 사람으로 합치고 커밋 수를 더해요. 등급·순위는 합친 값으로 정해요.
-  - 누르면 저장소별 커밋 수("android-app에 10개, core-lib에 7개…")와 마지막 커밋을 남긴 저장소를 말해요.
-  - 본사 이름은 "android-app 외 1곳 본사"처럼 보여요.
+  - **첫 번째 저장소가 본사**예요. 메인 프로젝트를 먼저 적으세요. 본사 이름도 "android-app 본사"처럼 첫 번째 저장소를 따라요.
+  - 같은 아이디는 한 사람으로 합치고 커밋 수를 더해요. 등급·순위는 저장소를 나누지 않고 합친 값 하나로 정해요.
+  - 누르면 합친 커밋 수와, 마지막 커밋을 남긴 저장소를 말해요.
   - 캐릭터 설정(`.nyang-office.yml`)은 저장소마다 읽고, 같은 사람이 여러 곳에 있으면 앞에 적은 저장소 설정을 써요.
   - 일부 저장소를 못 받아 오면 받은 저장소 기여자만 보여주고 로그에 알려 줘요.
   - `--install` 할 때 함께 적으면 자동 시작에도 그대로 들어가요.

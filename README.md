@@ -67,7 +67,7 @@ py agent_office_server.py
 | `--install` / `--uninstall` | 로그인 시 자동 시작 등록 / 해제 | |
 | `--no-hooks` / `--uninstall-hooks` | 세션 시작·끝을 알려 주는 hook 을 등록하지 않기 / 등록한 hook 빼기 | 켜짐 (서버를 켤 때 등록) |
 | `--check-terminal` | (리눅스) '터미널로 이동' 환경 점검 | |
-| `--repo owner/name` | 본사에 보여줄 깃허브 저장소 | 세션 폴더의 git origin에서 자동으로 찾음 |
+| `--repo owner/name` | 본사에 보여줄 깃허브 저장소. 여러 번 쓰거나 쉼표로 나누면 기여자를 합쳐 본사 한 곳에 보여줘요 (최대 8개) | 세션 폴더의 git origin에서 자동으로 찾음 |
 | `--github-host HOST` | 회사 깃허브(GitHub Enterprise Server) 주소 (예: `github.company.net`). 토큰은 `gh auth login --hostname HOST` 또는 `GH_ENTERPRISE_TOKEN` | github.com |
 | `--allow-embed ORIGIN` | 위젯을 끼워 넣을 수 있는 바깥 사이트 (여러 번 쓸 수 있음) | localhost만 허용 |
 
@@ -167,7 +167,7 @@ alias cats='python3 ~/path/to/agent-office/agent_office_server.py'
 
 | 속성 | 설명 |
 | --- | --- |
-| `data-repo="owner/name"` | 본사에 보여줄 깃허브 저장소. 깃 주소(`https://github.com/owner/name.git`, `git@github.com:…`)도 돼요. 없으면 서버가 정한 저장소(`--repo` 또는 자동) |
+| `data-repo="owner/name"` | 본사에 보여줄 깃허브 저장소. 깃 주소(`https://github.com/owner/name.git`, `git@github.com:…`)도 돼요. 쉼표로 여러 개 적으면 기여자를 합쳐요. 없으면 서버가 정한 저장소(`--repo` 또는 자동) |
 | `data-theme="light\|dark\|auto"` | 페이지 테마 |
 | `data-tod="day\|dusk\|eve\|night\|auto"` | 동네 그림의 낮·노을·저녁·밤. auto(기본)는 그날 실제 해 뜨고 지는 시각에 맞춰 바뀌어요 |
 | `data-sun="37.57,126.98"` | 해 시각을 계산할 위도,경도. 없으면 PC 시간대의 대표 도시로 짐작해요 (서울, 도쿄, 뉴욕…) |
@@ -207,6 +207,17 @@ box.__agentOffice.send("controls", {value:true});                            // 
 - **가끔 들르는 손님**: 그 밖의 기여자. 아주 가끔 잠깐 들렀다 사라져요.
 - 누르면 이름·소개(bio)·커밋 수·기여 순위·마지막 커밋 메시지를 이야기하고, GitHub 프로필로 갈 수 있어요.
 - 저장소는 `data-repo` → 서버의 `--repo` → 가장 최근에 움직인 세션 폴더의 git origin 순서로 정해요.
+- **저장소 여러 개 합치기**: 앱·라이브러리·모듈 저장소가 나뉘어 있어도 같은 팀이면 본사 한 곳에 모을 수 있어요.
+  ```bash
+  python3 agent_office_server.py --repo company/android-app --repo company/core-lib
+  python3 agent_office_server.py --repo company/android-app,company/core-lib   # 쉼표도 돼요
+  ```
+  - 같은 아이디는 한 사람으로 합치고 커밋 수를 더해요. 등급·순위는 합친 값으로 정해요.
+  - 누르면 저장소별 커밋 수("android-app에 10개, core-lib에 7개…")와 마지막 커밋을 남긴 저장소를 말해요.
+  - 본사 이름은 "android-app 외 1곳 본사"처럼 보여요.
+  - 캐릭터 설정(`.nyang-office.yml`)은 저장소마다 읽고, 같은 사람이 여러 곳에 있으면 앞에 적은 저장소 설정을 써요.
+  - 일부 저장소를 못 받아 오면 받은 저장소 기여자만 보여주고 로그에 알려 줘요.
+  - `--install` 할 때 함께 적으면 자동 시작에도 그대로 들어가요.
 - 깃허브 정보는 30분마다 새로 받고 `~/.cache/agent-office`에 저장해 둬요. `GITHUB_TOKEN`이나 `gh` 로그인이 있으면 그걸 써서 비공개 저장소도 볼 수 있고 API 한도도 넉넉해져요. 토큰은 서버 안에서만 쓰고 페이지로 보내지 않아요.
 
 ### 내 캐릭터 꾸미기 (본인 것만)

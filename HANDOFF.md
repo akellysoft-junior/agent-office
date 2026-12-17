@@ -76,6 +76,7 @@ python3 agent_office_server.py --repo owner/name   # 팀 저장소 지정
   - CSP `frame-ancestors`는 localhost와 `--allow-embed`로 허용한 사이트만 받아요.
 - **GitHub 팀 본사**(`/api/team`):
   - 세션 폴더의 git origin으로 저장소를 자동으로 찾아요.
+  - 여러 저장소(`--repo` 여러 번·쉼표, `?repo=a/b,c/d`, 최대 `REPOS_MAX`=8): `get_teams` 가 저장소별 `get_team`(캐시 그대로)을 동시에 받아 `merge_teams` 로 아이디 기준 합침. 멤버에 `repos{저장소:커밋}`, `lastRepo` 가 붙고, 응답 `repo` 는 쉼표로 이은 문자열, `repos` 는 목록. 브라우저 직접 받기는 `fetchTeamsDirect` 가 같은 규칙으로 합침.
   - 토큰은 `GITHUB_TOKEN`, `GH_TOKEN`, `gh auth token` 순서로 써요.
   - 30분 캐시를 `~/.cache/agent-office`에 둬요.
   - 기여도 순위로 등급을 나눠요: core(오래 머묾), regular(자주 옴), guest(잠깐 들름). 등급에 따라 출근과 퇴근이 달라요.

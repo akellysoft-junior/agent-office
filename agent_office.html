@@ -447,7 +447,7 @@ html.embed .zoomctl button{width:30px; height:30px; font-size:15px}
       <option value="room">작은 방 (B안)</option>
       <option value="rooms">세션별 건물</option>
     </select></label>
-    <label>저장소 <input type="text" id="wRepo" placeholder="자동 (owner/name 또는 GitHub 주소)" spellcheck="false" autocomplete="off"></label>
+    <label>저장소 <input type="text" id="wRepo" placeholder="자동 (owner/name, 여러 개는 쉼표로)" spellcheck="false" autocomplete="off"></label>
     <label><input type="checkbox" id="wDemo"> 데모 데이터</label>
     <label title="위젯 옵션 data-controls=&quot;0&quot; 이면 숨겨요"><input type="checkbox" id="wCtl" checked> 확대 버튼</label>
     <label title="위젯 옵션 data-wheel=&quot;ctrl&quot;: 그냥 휠은 바깥 페이지 스크롤에 양보해요"><input type="checkbox" id="wWheel"> Ctrl+휠로만 확대</label>
@@ -590,12 +590,25 @@ const LAYOUT = (() => { let v = QS.get("layout"); if (!v && EMBED) v = "one"; if
 const ONE = LAYOUT === "one";
 const ROOM = EMBED && ONE && QS.get("view") === "room";   // 위젯 B안: 작은 방 하나를 상자에 꽉 차게
 // "owner/name", "https://github.com/owner/name(.git)/…", "git@github.회사.net:owner/name.git" → "owner/name", 비었으면 "", 이상하면 null
-const repoOf = v => {
+const repoOne = v => {
   v = String(v || "").trim().replace(/^(git@[^:\/]+:|ssh:\/\/git@[^\/]+\/|https?:\/\/[^\/]+\/)/i, "");
   if (!v) return "";
   const m = v.match(/^([\w.-]+)\/([\w.-]+?)(\.git)?(?:[\/?#].*)?$/);
   return m ? m[1] + "/" + m[2] : null;
 };
+/* 저장소 여러 개: 쉼표·공백으로 나눔 → "a/b,c/d" (하나라도 이상하면 null, 비었으면 "") */
+const repoOf = v => {
+  const out = [];
+  for (const part of String(v || "").split(/[\s,]+/).filter(Boolean)){
+    const r = repoOne(part);
+    if (r === null) return null;
+    if (r && !out.some(x => x.toLowerCase() === r.toLowerCase())) out.push(r);
+  }
+  return out.join(",");
+};
+const repoList = r => String(r || "").split(",").filter(Boolean);
+const repoShort = r => r.split("/").pop();
+const teamRepoText = () => team ? repoList(team.repo).map(repoShort).join(", ") : "";
 const LS = k => { if (EMBED) return null; try { return localStorage.getItem(k); } catch { return null; } };   // 위젯(같은 주소)엔 섞지 않음
 const OPT = {repo:repoOf(QS.get("repo")) ?? (QS.get("repo") || "").trim(), team:QS.get("team") !== "0", theme:QS.get("theme"),
              tod:QS.get("tod"), sun:QS.get("sun") ?? LS("ao.sun"), follow:QS.get("follow"), demo:QS.get("demo") === "1",
@@ -2774,7 +2787,8 @@ function setTeam(data, source){
     else m.nextAt = Date.now() + (m.tier === "regular" ? rand(15000, 2*MIN) : rand(30000, 5*MIN)) * (source === "demo" ? 0.3 : 1);
   }
   const L = SLOTS[slot];
-  L.name = clip(`${String(team.repo).split("/").pop() || "팀"} 본사`, 18);
+  const rl = repoList(team.repo);
+  L.name = rl.length > 1 ? `${clip(repoShort(rl[0]), 10)} 외 ${rl.length - 1}곳 본사` : clip(`${repoShort(rl[0] || "") || "팀"} 본사`, 18);
   teamWanted = false;
   live.ver++;
   emitHost("team", {repo:team.repo, members:members.length});
@@ -2892,6 +2906,26 @@ async function fetchTeamDirect(repo){
   }).catch(() => {})));
   return {repo, fetched: Date.now(), members};
 }
+/* 여러 저장소: 저장소마다 받아서 사람 기준으로 합침 (서버 merge_teams 와 같은 규칙) */
+async function fetchTeamsDirect(repos){
+  const parts = await Promise.all(repoList(repos).map(r => fetchTeamDirect(r).catch(e => ({repo:r, members:[], error:String(e && e.message || e)}))));
+  if (parts.length === 1) return parts[0];
+  const by = new Map();
+  for (const p of parts) for (const m of (p && p.members) || []){
+    const k = m.login.toLowerCase();
+    let c = by.get(k);
+    if (!c) by.set(k, c = {...m, contributions:0, recent:0, lastAt:0, lastMsg:"", repos:{}});
+    c.repos[p.repo] = (c.repos[p.repo] || 0) + (m.contributions || 0);
+    c.contributions += m.contributions || 0;
+    c.recent += m.recent || 0;
+    if ((m.lastAt || 0) > c.lastAt) Object.assign(c, {lastAt:m.lastAt, lastMsg:m.lastMsg || "", lastRepo:p.repo});
+    for (const f of ["avatar", "url", "name", "bio", "company", "location"]) if (!c[f] && m[f]) c[f] = m[f];
+  }
+  const errs = parts.filter(p => p && p.error).map(p => `${p.repo}: ${p.error}`);
+  const members = [...by.values()].sort((a, b) => b.contributions - a.contributions || b.lastAt - a.lastAt).slice(0, 24);
+  return {repo:repoList(repos).join(","), repos:repoList(repos), fetched:Date.now(), members,
+          ...(errs.length ? {error:errs.join("; "), stale:members.length > 0} : {})};
+}
 const DEMO_TEAM = () => { const h = 3600e3, d = 24*h, now = Date.now(); return {repo:"demo/myapp", members:[
   {login:"haneul-dev", name:"하늘", bio:"안드로이드 앱 만들어요 · Compose 좋아함", location:"서울", contributions:412, recent:18, lastAt:now - 2*h, lastMsg:"로그인 화면 Compose로 전환"},
   {login:"minjun-k", name:"민준", bio:"빌드랑 CI 담당", company:"냥냥컴퍼니", contributions:288, recent:9, lastAt:now - 26*h, lastMsg:"Gradle 캐시 설정 정리"},
@@ -2916,7 +2950,7 @@ async function loadTeam(refresh = false){
       const q = [OPT.repo ? "repo=" + encodeURIComponent(OPT.repo) : "", refresh ? "" : "fresh=1"].filter(Boolean).join("&");   // 페이지를 새로 열면 캐릭터 설정을 다시 받음
       const r = await fetch("api/team" + (q ? "?" + q : ""), {cache:"no-store"});
       data = await r.json();
-    } else if (OPT.repo) data = await fetchTeamDirect(OPT.repo);
+    } else if (OPT.repo) data = await fetchTeamsDirect(OPT.repo);
   } catch (e) { data = {members:[], error: String(e && e.message || e)}; }
   if (id !== teamLoadId || mode !== "live" || !live || live.source !== src) return;
   if (data && data.charsPath) teamCharsPath = data.charsPath;
@@ -2924,9 +2958,10 @@ async function loadTeam(refresh = false){
   if ((!data || !data.members || !data.members.length) && src === "demo") data = DEMO_TEAM();
   if (data && data.members && data.members.length){
     if (!setTeam(data, src)) setTimeout(() => { if (!team) loadTeam(true); }, 60000);
-    else if (!refresh) log(`🐙 ${team.repo} 팀 ${team.members.length}명이 ${SLOTS[team.slot].name}에 등록됐어요`, "good");
+    else if (!refresh) log(`🐙 ${teamRepoText()} 팀 ${team.members.length}명이 ${SLOTS[team.slot].name}에 등록됐어요`, "good");
     if (team && !refresh) loadMe().then(() => charPageOpen());
-    if (data.error && data.stale) log(`깃허브 정보를 새로 못 받아서 예전 정보를 보여줘요 (${data.error})`, "warn");
+    if (data.error && data.stale) log(data.repos ? `일부 저장소의 깃허브 정보를 못 받아서 받은 저장소 기여자만 보여줘요 (${data.error})`
+                                                 : `깃허브 정보를 새로 못 받아서 예전 정보를 보여줘요 (${data.error})`, "warn");
   } else {
     teamWanted = false;
     teamError = data && data.error ? data.error : (data && !data.repo ? "세션 폴더에서 깃허브 저장소를 아직 못 찾음" : "기여자가 없음");
@@ -3332,8 +3367,12 @@ function talkInfo(c){
     const m = c.human, d = m.info, who = d.name ? `${d.name}(@${m.login})` : `@${m.login}`;
     const lines = [`반가워요! ${who}입니다.` + (d.location ? ` ${d.location}에서 일해요.` : "")];
     if (d.bio || d.company) lines.push([d.bio ? `“${clip(d.bio, 90)}”` : "", d.company ? `${d.company} 소속이에요.` : ""].filter(Boolean).join(" "));
-    lines.push(`${team ? team.repo + " 저장소에" : "이 저장소에"} 커밋 ${d.contributions || 0}개를 남겼어요. 기여 순위 ${m.rank + 1}위!`);
-    if (d.lastAt) lines.push(`마지막 커밋은 ${ago(d.lastAt)}이에요: “${clip(d.lastMsg || "…", 60)}”` + (d.recent ? ` 최근 한 달 동안 ${d.recent}번 커밋했어요.` : ""));
+    const per = d.repos ? Object.entries(d.repos).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]) : [];
+    if (team && repoList(team.repo).length > 1)
+      lines.push((per.length > 1 ? `${per.map(([r, n]) => `${repoShort(r)}에 ${n}개`).join(", ")}, 모두 합쳐 커밋 ${d.contributions || 0}개를 남겼어요.`
+                                 : `${per.length ? repoShort(per[0][0]) : "이"} 저장소에 커밋 ${d.contributions || 0}개를 남겼어요.`) + ` 기여 순위 ${m.rank + 1}위!`);
+    else lines.push(`${team ? team.repo + " 저장소에" : "이 저장소에"} 커밋 ${d.contributions || 0}개를 남겼어요. 기여 순위 ${m.rank + 1}위!`);
+    if (d.lastAt) lines.push(`마지막 커밋은 ${ago(d.lastAt)}${d.lastRepo && per.length > 1 ? ` ${repoShort(d.lastRepo)}에 남긴 거예요` : "이에요"}: “${clip(d.lastMsg || "…", 60)}”` + (d.recent ? ` 최근 한 달 동안 ${d.recent}번 커밋했어요.` : ""));
     const left = Math.round((m.leaveAt - Date.now()) / MIN);
     lines.push((m.tier === "core" ? "상주 멤버라서 거의 늘 사무실에 있어요." : m.tier === "regular" ? "자주 와서 일하다 가요." : "가끔 잠깐 들러요. 지금 만난 건 행운이에요!")
                + (m.leaving ? " 지금은 퇴근하는 길이에요." : left >= 1 ? ` 이번엔 ${left}분쯤 더 있다 갈 거예요.` : " 곧 가 봐야 해요."));
@@ -6204,7 +6243,7 @@ function updateSummaries(){
   for (const el of [...list.children]) if (!ss.some(s => s.card && s.card.el === el)) el.remove();
   $("#summaryEmpty").hidden = ss.length > 0;
   $("#summaryEmpty").textContent = ONE && cam.focus !== null && cam.focus !== hqSlot() ? "빈 건물이에요. 모두 한 사무실에서 일해요."
-    : cam.focus !== null && team && team.slot === cam.focus && !ONE ? `${team.repo} 기여자들의 사무실이에요. AI 세션은 다른 건물에서 일해요.`
+    : cam.focus !== null && team && team.slot === cam.focus && !ONE ? `${teamRepoText()} 기여자들의 사무실이에요. AI 세션은 다른 건물에서 일해요.`
     : cam.focus !== null ? "빈 사무실이에요." : "아직 활동 중인 세션이 없어요. Claude Code에서 작업을 시작하면 고양이가 입주해요.";
   ss.forEach((s, i) => {
     if (!s.card) s.card = buildSumCard(s);

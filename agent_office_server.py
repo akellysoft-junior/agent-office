@@ -2949,13 +2949,13 @@ class Handler(BaseHTTPRequestHandler):
         elif u.path.startswith("/api/") and not self._host_ok():
             self._json({"ok": False}, 403)
         elif u.path == "/api/team":
-            repo = norm_repo((parse_qs(u.query).get("repo") or [""])[0])
-            if repo and not REPO_RE.match(repo):
-                self._json({"repo": None, "members": [], "error": "저장소 이름 형식이 이상해요 (owner/repo)."}, 400)
+            repos = norm_repos((parse_qs(u.query).get("repo") or [""])[0])
+            if any(not REPO_RE.match(r) for r in repos) or len(repos) > REPOS_MAX:
+                self._json({"repo": None, "members": [], "error": f"저장소 이름 형식이 이상해요 (owner/repo, 쉼표로 {REPOS_MAX}개까지)."}, 400)
                 return
-            repo = repo or DEFAULT_REPO or detect_repo()
+            repos = repos or default_repos()
             fresh = (parse_qs(u.query).get("fresh") or [""])[0] == "1"
-            out = with_yaml_looks(get_team(repo, fresh)) if repo else {"repo": None, "members": []}
+            out = with_yaml_looks(get_teams(repos, fresh)) if repos else {"repo": None, "members": []}
             self._json(dict(out, charsPath=local_chars_path(), localChars=local_chars()))   # 저장 위치, 그 파일에 적힌 아이디들
         elif u.path == "/api/me":
             self._json({"login": gh_me()})
@@ -3018,12 +3018,12 @@ class Handler(BaseHTTPRequestHandler):
                     open_in_editor(local_chars_path())
                     self._json({"ok": True, "msg": f"설정 파일을 열었어요: {local_chars_path()}", "path": local_chars_path()})
                 else:
-                    repo = norm_repo(str(b.get("repo") or "")) or DEFAULT_REPO or detect_repo()
-                    if not repo or not REPO_RE.match(repo):
+                    repos = norm_repos(str(b.get("repo") or ""))[:REPOS_MAX] or default_repos()
+                    if not repos or any(not REPO_RE.match(r) for r in repos):
                         self._json({"ok": False, "msg": "팀 저장소를 모르겠어요."})
                         return
-                    d = refresh_team(repo)
-                    self._json({"ok": not d.get("error"), "msg": f"{repo} 설정을 다시 받았어요." if not d.get("error") else f"다시 받지 못했어요 ({d.get('error')})"})
+                    errs = [f"{r}: {d.get('error')}" for r in repos for d in [refresh_team(r)] if d.get("error")]
+                    self._json({"ok": not errs, "msg": f"{', '.join(repos)} 설정을 다시 받았어요." if not errs else f"다시 받지 못했어요 ({'; '.join(errs)})"})
             except OSError as e:
                 self._json({"ok": False, "msg": f"하지 못했어요 ({e})"})
             return
@@ -3108,6 +3108,24 @@ def norm_repo(v):
     return f"{m.group(1)}/{m.group(2)}" if m else v
 
 
+def norm_repos(v):
+    """'a/b, c/d' 처럼 쉼표·공백으로 나눈 여러 저장소 → ['a/b', 'c/d'] (같은 건 한 번만)."""
+    out = []
+    for part in re.split(r"[\s,]+", (v or "").strip()):
+        r = norm_repo(part)
+        if r and r.lower() not in (x.lower() for x in out):
+            out.append(r)
+    return out
+
+
+def default_repos():
+    """--repo 로 정한 저장소들, 없으면 가장 최근 세션 폴더의 저장소 하나."""
+    if DEFAULT_REPOS:
+        return list(DEFAULT_REPOS)
+    r = detect_repo()
+    return [r] if r else []
+
+
 def gh_repo_of_url(url):
     """git origin 주소가 이 서버가 보는 깃허브(github.com 또는 --github-host)면 'owner/name'."""
     m = re.match(r"^(?:git@([^:/]+):|ssh://git@([^/:]+)(?::\d+)?/|https?://(?:[^@/]+@)?([^/:]+)(?::\d+)?/)", (url or "").strip(), re.I)
@@ -3117,7 +3135,8 @@ def gh_repo_of_url(url):
     return r if REPO_RE.match(r) else None
 TEAM_TTL = 30 * 60             # 30분마다 새로 받기 (API 한도 아끼기)
 TEAM_MAX = 24                  # 본사에 등록하는 최대 인원
-DEFAULT_REPO = None            # --repo 로 정한 기본 저장소
+DEFAULT_REPOS = []             # --repo 로 정한 기본 저장소들 (여러 개면 기여자를 합쳐 본사 한 곳에)
+REPOS_MAX = 8                  # 한 본사에 합칠 수 있는 최대 저장소 수
 EMBED_ORIGINS = []             # --allow-embed 로 허용한 바깥 사이트
 team_cache = {}                # repo -> {"at": 시각, "data": {...}}
 team_locks = collections.defaultdict(threading.Lock)
@@ -3618,6 +3637,59 @@ def get_team(repo, fresh_chars=False):
         return data
 
 
+def merge_teams(parts):
+    """여러 저장소 팀 정보를 사람 기준으로 합침. 같은 아이디는 커밋 수를 더하고, 저장소별 커밋 수는 repos 에 남김."""
+    by, chars = {}, {}
+    for d in parts:
+        repo = d.get("repo")
+        for k, v in (d.get("chars") or {}).items():   # 캐릭터 설정: 앞에 적은 저장소가 먼저
+            chars.setdefault(k, v)
+        for m in d.get("members") or []:
+            key = (m.get("login") or "").lower()
+            if not key:
+                continue
+            c = by.get(key)
+            if not c:
+                c = by[key] = dict(m, contributions=0, recent=0, lastAt=0, lastMsg="", repos={})
+            n = m.get("contributions") or 0
+            c["repos"][repo] = c["repos"].get(repo, 0) + n
+            c["contributions"] += n
+            c["recent"] += m.get("recent") or 0
+            if (m.get("lastAt") or 0) > c["lastAt"]:
+                c.update(lastAt=m["lastAt"], lastMsg=m.get("lastMsg") or "", lastRepo=repo)
+            for k in ("avatar", "url", "name", "bio", "company", "location"):
+                if not c.get(k) and m.get(k):
+                    c[k] = m[k]
+            if not c.get("look") and m.get("look"):
+                c["look"] = m["look"]
+    members = sorted(by.values(), key=lambda m: (-m["contributions"], -m["lastAt"]))[:TEAM_MAX]
+    return members, chars
+
+
+def get_teams(repos, fresh_chars=False):
+    """저장소 하나면 그대로, 여러 개면 동시에 받아서 기여자를 합친 팀 정보."""
+    if len(repos) == 1:
+        return get_team(repos[0], fresh_chars)
+    parts = [None] * len(repos)
+    def one(i, r):
+        parts[i] = get_team(r, fresh_chars)
+    ts = [threading.Thread(target=one, args=(i, r), daemon=True) for i, r in enumerate(repos)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(60)
+    parts = [p if p is not None else {"repo": r, "members": [], "error": "시간 초과"} for p, r in zip(parts, repos)]
+    members, chars = merge_teams(parts)
+    errs = [f"{p['repo']}: {p['error']}" for p in parts if p.get("error")]
+    out = {"repo": ",".join(repos), "repos": repos, "host": GH_HOST, "members": members, "chars": chars,
+           "fetched": max((p.get("fetched") or 0) for p in parts) or int(time.time() * 1000)}
+    if errs:
+        out["error"] = "; ".join(errs)
+        if members:
+            out["stale"] = True                 # 일부만 받았음: 받은 저장소 기여자라도 보여줌
+    return out
+
+
 # 다른 웹 툴에 끼워 넣는 위젯 스크립트: <div data-agent-office></div><script src=".../widget.js"></script>
 WIDGET_JS = r"""(function(){
   "use strict";
@@ -3915,7 +3987,8 @@ def main():
     ap.add_argument("--github-host", metavar="HOST",
                     help="회사 깃허브(GitHub Enterprise Server) 주소 (예: github.company.net, 기본: github.com)")
     ap.add_argument("--characters", help=f"기여자 캐릭터 설정 YAML 파일 (기본: {CHAR_LOCAL})")
-    ap.add_argument("--repo", help="위젯 본사에 보여줄 깃허브 저장소 (owner/repo, 기본: 세션 폴더에서 자동으로 찾음)")
+    ap.add_argument("--repo", action="append", default=[],
+                    help="본사에 보여줄 깃허브 저장소 (owner/repo). 여러 번 쓰거나 쉼표로 나누면 기여자를 합쳐 보여줌 (기본: 세션 폴더에서 자동으로 찾음)")
     ap.add_argument("--allow-embed", action="append", default=[], metavar="ORIGIN",
                     help="위젯을 끼워 넣을 수 있는 바깥 사이트 (예: https://tool.example.com). localhost 는 기본 허용")
     ap.add_argument("--no-hooks", action="store_true", help="Claude Code·Codex hook 을 등록하지 않기 (세션 끝을 로그로만 짐작)")
@@ -3930,8 +4003,8 @@ def main():
         done = uninstall_hooks()
         print("hook 을 뺐어요: " + ", ".join(done) if done else "등록된 hook 이 없어요.")
         return
-    if args.repo:
-        args.repo = norm_repo(args.repo)
+    args.repo = [r for v in args.repo for r in norm_repos(v)]
+    args.repo = [r for i, r in enumerate(args.repo) if r.lower() not in (x.lower() for x in args.repo[:i])]
     url = f"http://localhost:{args.port}"
     extra = (["--dir", args.dir] if args.dir != os.path.expanduser("~/.claude/projects") else []) + \
             (["--no-update"] if args.no_update else []) + \
@@ -3939,10 +4012,10 @@ def main():
             (["--no-headless"] if args.no_headless else []) + \
             (["--no-hooks"] if args.no_hooks else []) + \
             (["--characters", os.path.abspath(os.path.expanduser(args.characters))] if args.characters else []) + \
-            (["--repo", args.repo] if args.repo else []) + \
+            [x for r in args.repo for x in ("--repo", r)] + \
             (["--github-host", args.github_host] if args.github_host else []) + \
             [x for o in args.allow_embed for x in ("--allow-embed", o)]
-    global DEFAULT_REPO, CODEX_ON, GH_HOST, HEADLESS_ON
+    global DEFAULT_REPOS, CODEX_ON, GH_HOST, HEADLESS_ON
     if args.github_host:
         h = re.sub(r"^https?://", "", args.github_host.strip(), flags=re.I).strip("/").lower()
         if not re.fullmatch(r"[a-z0-9.-]+(:\d+)?", h):
@@ -3952,10 +4025,14 @@ def main():
     CODEX_ON = not args.no_codex
     HEADLESS_ON = not args.no_headless
     if args.repo:
-        if not REPO_RE.match(args.repo):
-            print("[!] --repo 는 owner/repo 형식으로 적어 주세요 (예: square/okhttp).")
+        bad = [r for r in args.repo if not REPO_RE.match(r)]
+        if bad:
+            print(f"[!] --repo 는 owner/repo 형식으로 적어 주세요 (예: square/okhttp): {', '.join(bad)}")
             return
-        DEFAULT_REPO = args.repo
+        if len(args.repo) > REPOS_MAX:
+            print(f"[!] --repo 는 {REPOS_MAX}개까지 합칠 수 있어요.")
+            return
+        DEFAULT_REPOS = args.repo
     for o in args.allow_embed:
         if not re.fullmatch(r"(\*|https?://[A-Za-z0-9.-]+(:\d+|:\*)?)", o):
             print(f"[!] --allow-embed 값이 이상해요: {o} (예: https://tool.example.com)")
